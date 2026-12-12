@@ -1,0 +1,34 @@
+# Litmus configuration (see SPEC.md for full schema)
+llm:
+  default_provider: anthropic # anthropic | openai_compat
+  base_url: ""                # optional custom base URL for openai_compat
+  fast_model: claude-haiku-4-5
+  strong_model: claude-sonnet-4-6
+  max_cost_usd: 0.25
+
+review:
+  max_comments: 5
+  max_workers: 2              # safe default for 4 GB VMs and GitHub Actions
+  trace_path: .litmus/trace.json
+
+analyzers:
+  invariants:
+    enabled: true
+    min_support: 4
+    min_confidence: 0.85
+  openpr:
+    enabled: true
+    max_open_prs: 8
+  mutation:
+    enabled: true
+    max_mutants: 15
+    timeout_sec: 30
+  difffuzz:
+    enabled: true
+    max_functions: 5
+    inputs_per_fn: 30
+  llmreview:
+    enabled: true
+    max_tool_turns: 6
+  aislop:
+    enabled: false            # Phase 5 bonus

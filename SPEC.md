@@ -1,0 +1,175 @@
+# Litmus — Specification & System Architecture
+
+> **An evidence-first, proof-carrying AI PR review harness built in Go.**
+> Instead of asking an LLM to eyeball static diffs and guess bugs, Litmus pairs deterministic verification engines (AST invariant mining, speculative open-PR merges, diff-scoped mutation testing, and `base`-vs-`head` differential fuzzing) with an adversarial LLM Skeptic—so every PR comment carries concrete evidence.
+
+---
+
+## 1. Core Harness Engineering Principles
+
+1. **Deterministic Evidence Grading (Never Trust LLM Self-Grading)**
+   - The LLM is **never** allowed to mark its own findings `PROVEN` or `OBSERVED`.
+   - Only deterministic Go code stamps `GradeProven` (after an objective execution result: surviving mutant, `tsc`/test failure on clean merge, differential fuzz crash) or `GradeObserved` (deterministic AST frequency outlier).
+   - Any finding originating from an LLM is automatically forced to `GradeInferred` and must survive the Skeptic (Defense Attorney) pass before it can be published.
+2. **Two-Axis Orthogonal Plugin Architecture (No N×M Explosion)**
+   - **Axis 1 — `LanguageAdapter`:** Encapsulates how Litmus talks to a language (detect, symbols/AST, typecheck, tests, mutants, snippet execution). Adding Python, Go, or Rust later means adding **one** language adapter—zero changes to analyzers.
+   - **Axis 2 — `Analyzer`:** Encapsulates a review method (`invariants`, `openpr`, `mutation`, `difffuzz`, `llmreview`, `aislop`, or future research ideas). Written once against `ReviewContext` and `LanguageAdapter` capabilities.
+3. **Strict Plugin Boundaries**
+   - Plugins **CAN**: read diff/context, call `LanguageAdapter` capabilities, run inside throwaway `git worktree` sandboxes, invoke the core `LLMClient` (subject to budget), emit `[]Finding`, log trace events.
+   - Plugins **CANNOT**: post directly to GitHub, modify the user's real working directory or git branch, access API secrets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`) inside target repo subprocesses, or bypass timeouts/budgets.
+4. **Zero CGO in Go Core**
+   - The Go binary compiles cleanly with `CGO_ENABLED=0` for fast, single-binary distribution locally and in GitHub Actions.
+   - Language-specific AST/compiler intelligence lives in lightweight JSON-over-stdio plugins (e.g., `plugins/lang-ts` uses the real TypeScript Compiler API).
+5. **Full Observability & Empirical Evals**
+   - Every run writes `.litmus/trace.json` recording plugin timings, mutants tested/survived, LLM prompts/tool calls/tokens/cost, and **every finding rejected by the Skeptic (with reason)**.
+   - `litmus eval` replays the harness against synthetic ground-truth trap repos and historical PRs to track recall, precision, latency, and cost.
+
+---
+
+## 2. System Architecture
+
+```text
+               ┌────────────────────────────────────────────┐
+               │  Triggers: Local CLI (`litmus check`)      │
+               │            GitHub Action (`litmus review`) │
+               └─────────────────────┬──────────────────────┘
+                                     ▼
+               ┌────────────────────────────────────────────┐
+               │  Core Workspace & Context Compiler (Go)    │
+               │  • Unified diff + GitHub hunk line-mapper  │
+               │  • Git worktree pool (base / head / PRs)   │
+               │  • Env-scrubbed sandbox runner (Setpgid)   │
+               │  • LanguageAdapter (stdio bridge: lang-ts) │
+               │  • Git archaeology (blame / log)           │
+               └─────────────────────┬──────────────────────┘
+                                     ▼
+   ┌──────────────────────────────────────────────────────────────────┐
+   │               Analyzer Registry (Parallel via errgroup)          │
+   │  [1. invariants] [2. openpr] [3. mutation] [4. difffuzz]         │
+   │  [5. llmreview]  [6. aislop (Phase 5)]  [external stdio plugins] │
+   └─────────────────────────────────┬────────────────────────────────┘
+                                     ▼
+               ┌────────────────────────────────────────────┐
+               │  Verification, Skeptic & Ranker Gate (Go)  │
+               │  • Deduplicate by (file, line-range)       │
+               │  • GradeProven  → keep + format/test-gen   │
+               │  • GradeObserved → Skeptic intent check    │
+               │  • GradeInferred → Skeptic cross-exam      │
+               │  • Hard comment cap (default: 5)           │
+               └─────────────────────┬──────────────────────┘
+                                     ▼
+               ┌────────────────────────────────────────────┐
+               │  Publishers & Observability                │
+               │  • TerminalPublisher (rich CLI / Markdown) │
+               │  • GitHubPublisher (inline + suggestions)  │
+               │  • Flight Recorder (.litmus/trace.json)    │
+               │  • Offline Eval Runner (`litmus eval`)     │
+               └────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Core Contracts & Data Model
+
+### 3.1 Evidence Grades & Findings (`internal/core/types.go`)
+- `GradeInferred` (1): LLM hypothesis. Lowest priority; must survive Skeptic pass.
+- `GradeObserved` (2): Deterministic static/statistical anomaly (e.g., `9/10` sibling routes call `requireAuth()`). Skeptic checks whether the exception is intentional.
+- `GradeProven` (3): Deterministically verified via execution (surviving mutant, `tsc`/test failure on clean open-PR merge, differential fuzz crash). Never deleted by the Skeptic.
+
+### 3.2 LanguageAdapter Capabilities (`internal/lang/adapter.go`)
+Capabilities are declared explicitly so analyzers gracefully skip if a language adapter doesn't support a feature yet:
+- `CapDetect` — identify project root, package manager, test runner, tsconfig.
+- `CapSymbols` — AST symbols, changed function bodies/signatures, callers, sibling call-pattern fingerprints.
+- `CapTypecheck` — fast compile/type check (`tsc --noEmit`).
+- `CapTest` — run related tests (`vitest run --related`, `jest --findRelatedTests`).
+- `CapMutate` — generate syntactically valid AST mutants scoped strictly to changed lines.
+- `CapExecSnippet` — run a temporary generated test/fuzz file inside a worktree and capture structured stdout/stderr/exit code.
+
+### 3.3 External Plugin Wire Protocol (NDJSON over stdio)
+Used by `plugins/lang-ts` and any future external language or analyzer plugin:
+- One JSON object per line on `stdin` → one JSON object per line on `stdout`.
+- Request: `{"id":"1","method":"symbols","params":{...}}`
+- Response: `{"id":"1","ok":true,"result":{...}}` or `{"id":"1","ok":false,"error":"..."}`
+- `stderr` is forwarded to the Litmus debug/trace log, never parsed as protocol frames.
+
+---
+
+## 4. Analyzer Plugin Specifications (Priority Order)
+
+### Priority 1: `invariants` — Statistical Deviant-Behavior Miner (Zero-Config Rules)
+- **Requires:** `[CapSymbols]`
+- **How it works:**
+  1. For each changed file, identify sibling files in the same directory/layer (e.g., `src/routes/*.ts`, `src/services/*.ts`).
+  2. Ask `LanguageAdapter.Symbols` for normalized AST call/guard/option patterns per exported handler/function:
+     - Guards/middleware called before mutating/returning (e.g., `requireAuth`, `requireVerifiedEmail`, `validateBody`).
+     - Required option keys passed to common helpers (e.g., `httpClient.get(url, { timeout })`).
+     - Resource cleanup pairs (`acquire` → `release` inside `finally`).
+  3. Pure Go statistical check: flag any pattern present in `>= min_support` siblings (default `4`) with `>= min_confidence` frequency (default `0.85`) that is missing from the PR's new/modified function.
+  4. Stamp **`GradeObserved`** with exact ratio proof (`9/10 sibling routes in src/routes/billing/`).
+  5. Pass to Skeptic LLM to drop legitimate intentional exceptions (e.g., `/health` or `/webhooks/public` skipping user auth).
+
+### Priority 2: `openpr` — Open-PR Semantic Collision Oracle
+- **Requires:** `[CapTypecheck]` (optional: `[CapTest]`)
+- **How it works:**
+  1. Fetch up to `max_open_prs` (default `8`) active open PRs (prioritizing PRs touching overlapping directories/packages).
+  2. For each candidate PR, check out an ephemeral worktree of current `HEAD` and run `git merge --no-commit --no-ff <other-pr-sha>`.
+  3. If git reports a plain text conflict, record as low-priority merge conflict info (or skip per config).
+  4. If git merges **cleanly** (zero text conflict), run `Typecheck` (`tsc --noEmit`) and affected `RunTests` inside the scrubbed sandbox.
+  5. If either fails → stamp **`GradeProven`**: *"Clean git merge with open PR #X, but fails typecheck/tests."*
+  6. Optional fast LLM check on overlapping exported types/constants when both PRs touch shared contracts (stamped `GradeInferred`).
+
+### Priority 3: `mutation` — Diff-Scoped Mutation Testing
+- **Requires:** `[CapMutate, CapTest]`
+- **How it works:**
+  1. First run baseline `RunTests` on `HEAD` worktree; if baseline tests already fail, skip mutation testing cleanly and record why in trace.
+  2. Request AST mutants **strictly on added/modified executable lines** (prioritize guards, conditionals, comparisons `>`/`>=`, boolean negations, dropped `await`, early returns; skip logs/comments/types).
+  3. Cap at `max_mutants` (default `15`), execute in a bounded worktree worker pool (`max_workers: 2`, `timeout_sec: 30` per mutant).
+  4. Any mutant where tests **still pass** (`exit_code == 0`) → stamp **`GradeProven`**.
+  5. Ask strong LLM to draft a minimal missing unit test that kills the mutant; optionally verify the generated test fails on the mutant and passes on `HEAD` before attaching it as a `Suggestion`.
+
+### Priority 4: `difffuzz` — `base` vs `head` Differential Fuzzing
+- **Requires:** `[CapSymbols, CapExecSnippet]`
+- **How it works:**
+  1. Select up to `max_functions` (default `5`) modified exported pure/low-side-effect functions (skipping functions importing DB/HTTP/FS unless isolated).
+  2. Read exact TS parameter types; ask fast LLM to generate `inputs_per_fn` (default `30`) adversarial edge-case inputs (`""`, `0`, `-1`, `NaN`, `Infinity`, empty arrays, Unicode/RTL, DST/leap-year dates, boundary ints).
+  3. Run the identical input batch against both `base` worktree and `head` worktree via `ExecSnippet`.
+  4. Compare return values and thrown errors. Any new crash/throw or unintended divergence → shrink to minimal failing input → stamp **`GradeProven`**.
+
+### Always-On Core: `llmreview` + `verifier` (Skeptic / Defense Attorney)
+- `llmreview` runs a custom Go tool-calling loop (max `6` turns) with read-only tools: `read_file`, `find_references`, `git_blame`, `read_pkg_types` (reads installed `.d.ts` from `node_modules`). All output is forced to **`GradeInferred`**.
+- `verifier` deduplicates findings by `(file, line-range)`, sends `GradeObserved` & `GradeInferred` findings to the **Skeptic** (whose explicit goal is to refute false positives using repo tools), ranks `GradeProven > GradeObserved > GradeInferred` then by severity/confidence, and enforces `max_comments` (default `5`).
+
+### Phase 5 Bonus: `aislop` — AI-Slop & Test-Gaming Detector
+- Flags weakened assertions / added `.skip` / over-broad `catch` blocks / reinvented repo utilities / hallucinated library flags checked against installed `.d.ts`.
+
+---
+
+## 5. Sandbox & Security Model
+
+1. **Environment Scrubbing:** Every repo command (`tsc`, `vitest`, `jest`, `node`, fuzz scripts) is launched with an explicit minimal env allowlist (`PATH`, `HOME`, `TMPDIR`, `CI=true`, `NODE_ENV=test`). `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`, and all other host secrets are **stripped**.
+2. **Process-Group Cleanup:** All child processes use `SysProcAttr{Setpgid: true}` so timeouts kill the entire process tree (`-pid`) with zero zombie Node processes.
+3. **Worktree Isolation:** All experiments (`base`, `head`, open-PR merges, mutants) run in ephemeral `git worktree` directories under OS temp dir, symlinking `node_modules` read-only where safe, and cleaned up via `defer` + `git worktree prune`.
+4. **Budget Guardrails:** Hard `max_cost_usd` per run (default `0.25`) enforced inside the `LLMProvider` wrapper; once reached, remaining LLM calls short-circuit gracefully while deterministic `GradeProven` findings still publish.
+
+---
+
+## 6. LLM Provider & Model Routing
+
+- **`LLMProvider` interface (`internal/llm/provider.go`):**
+  - `anthropic.go`: Native Anthropic Messages API with `cache_control` prompt caching + tool use.
+  - `openai_compat.go`: Standard `/v1/chat/completions` client supporting OpenAI, OpenRouter, Gemini OpenAI-compat endpoint, and local Ollama via configurable `base_url`.
+- **Tiered Routing:**
+  - `fast_model`: fuzz seed generation, triage summary, deduplication helpers.
+  - `strong_model`: Skeptic cross-examination, `llmreview` deep pass, verified test/fix suggestions.
+
+---
+
+## 7. Phased Implementation Roadmap & Acceptance Oracles
+
+| Phase | Deliverables | Automated "Done" Oracle |
+| :--- | :--- | :--- |
+| **Phase 1** | Core Go CLI (`litmus check`), `.litmus.yaml`, `Anthropic` + `OpenAI-compat` providers, custom tool-calling agent loop, `.litmus/trace.json`, `plugins/lang-ts` (TS Compiler API over stdio), `invariants` analyzer, `verifier` Skeptic + ranker, `TerminalPublisher`. | Running `litmus check` on `evals/traps/missing-auth` catches the missing `requireAuth()` on the new billing route (`GradeObserved`), **drops** the `/health` route via Skeptic, and writes a valid `.litmus/trace.json`. |
+| **Phase 2** | GitHub diff hunk line-mapper, `GitHubPublisher` (inline comments, ```` ```suggestion ```` blocks, 10-line evidence summary card), reusable `.github/workflows/litmus.yml`, Worktree Pool, `openpr` collision analyzer. | Unit tests verify exact GitHub hunk line offsets; `openpr` catches a clean-merge TypeScript break in a two-branch synthetic trap repo (`GradeProven`). |
+| **Phase 3** | Env-scrubbed sandbox runner (`Setpgid`), TS AST mutator on changed lines, `mutation` analyzer (bounded 2-worker pool + verified missing-test generator), `difffuzz` analyzer (`base` vs `head` edge-case fuzzer). | Synthetic trap PR with weak tests triggers a `GradeProven` surviving-mutant finding with a verified killing test; trap PR with an edge-case crash triggers a `GradeProven` shrunk counterexample. |
+| **Phase 4** | Offline Eval Harness (`litmus eval`), full synthetic trap suite (including clean PRs requiring 0 comments) + real historical TS PR replay scorecard (Recall, Precision, Avg Cost, Latency). | `litmus eval` runs end-to-end and outputs a reproducible JSON + Markdown scorecard. |
+| **Phase 5** | `aislop` analyzer, `@litmus fix` GitHub comment handler, polish & README benchmark report. | End-to-end verification on real PRs + updated eval scorecard. |

@@ -1,0 +1,23 @@
+# Binaries & build outputs
+/litmus
+/bin/
+*.exe
+*.test
+*.out
+
+# Local traces & temp sandboxes
+.litmus/
+*.trace.json
+
+# Node / TypeScript plugin
+node_modules/
+plugins/lang-ts/dist/
+
+# Eval trap working artifacts
+evals/traps/*/node_modules/
+evals/traps/*/.litmus/
+
+# OS / Editor
+.DS_Store
+.env
+.env.local
