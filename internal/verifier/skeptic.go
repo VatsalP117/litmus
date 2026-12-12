@@ -1,0 +1,241 @@
+package verifier
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/vatsalpatel/litmus/internal/core"
+	"github.com/vatsalpatel/litmus/internal/llm"
+	"github.com/vatsalpatel/litmus/internal/trace"
+)
+
+// Verdict is the Skeptic's structured answer. It can only keep or drop a
+// finding: the Skeptic never assigns or changes an evidence grade.
+type Verdict struct {
+	Decision string   `json:"verdict"` // "keep" | "drop"
+	Reason   string   `json:"reason"`
+	Evidence []string `json:"evidence,omitempty"`
+}
+
+const (
+	DecisionKeep = "keep"
+	DecisionDrop = "drop"
+)
+
+// Rejection records a finding removed by the Skeptic (or by policy).
+type Rejection struct {
+	Finding core.Finding `json:"finding"`
+	Reason  string       `json:"reason"`
+	By      string       `json:"by"` // "skeptic" | "policy"
+}
+
+// skepticSystemPrompt is static so it can be prompt-cached across findings.
+const skepticSystemPrompt = `You are the Skeptic in Litmus, an automated pull-request reviewer. Each request gives you one candidate review finding. Your job is to act as defense attorney for the code's author: try to refute the finding, so reviewers are only shown real problems. You are judged on both errors: letting a false positive through wastes a reviewer's time; dropping a real defect lets a bug ship.
+
+Investigate before deciding. Use the read-only tools (read_file, list_dir, grep) to read the flagged code and the code it is compared against, and to look for how it is used.
+
+Drop the finding only when the repository gives a concrete reason the flagged code is correct as written, for example:
+- The deviation is an intentional, legitimate exception: e.g. a public health/liveness/readiness endpoint, a public webhook that verifies its own signature, a login or signup route that cannot require an existing session, a deliberately unauthenticated public read of non-sensitive data.
+- The required behavior is already provided another way (a wrapper, middleware, decorator, or caller enforces it), and you found where.
+- The finding misreads the code (e.g. the call is present under another name or alias).
+
+Keep the finding when the flagged code performs sensitive, user-scoped, or state-changing work without the safeguard its siblings use, or when you cannot find concrete evidence that the omission is safe. A comment or name that merely asserts the code is fine is weak evidence: check that what the code actually does is consistent with being an exception. Do not drop a finding because the fix is easy or the code is new.
+
+When you are done, reply with only a JSON object, no other text:
+{"verdict": "keep" | "drop", "reason": "<one or two sentences citing what you found>", "evidence": ["<path:line or short quote>", ...]}`
+
+// Skeptic cross-examines findings with an LLM agent restricted to read-only repo tools.
+type Skeptic struct {
+	LLM       llm.Provider
+	Repo      RepoFS
+	MaxTurns  int
+	MaxTokens int
+	Tier      llm.ModelTier
+	Trace     *trace.Recorder
+}
+
+// Review runs the Skeptic on a single finding.
+func (s *Skeptic) Review(ctx context.Context, f core.Finding) (Verdict, error) {
+	start := time.Now()
+	res, err := llm.RunAgent(ctx, s.LLM, llm.AgentConfig{
+		Tier:        s.Tier,
+		System:      skepticSystemPrompt,
+		Tools:       s.Repo.Tools(),
+		MaxTurns:    s.MaxTurns,
+		MaxTokens:   s.MaxTokens,
+		Purpose:     "skeptic",
+		CacheSystem: true,
+	}, findingPrompt(f))
+	meta := map[string]any{"finding_id": f.ID, "file": f.File}
+	if res != nil {
+		meta["turns"] = res.Turns
+		meta["tool_calls"] = res.ToolCalls
+		meta["cost_usd"] = res.Usage.EstimatedCostUSD
+	}
+	if err != nil {
+		meta["error"] = err.Error()
+		s.record("skeptic run failed", time.Since(start), meta)
+		return Verdict{}, err
+	}
+	var v Verdict
+	if err := llm.ExtractJSON(res.Final, &v); err != nil {
+		meta["error"] = err.Error()
+		s.record("skeptic answer unparsable", time.Since(start), meta)
+		return Verdict{}, err
+	}
+	v.Decision = strings.ToLower(strings.TrimSpace(v.Decision))
+	if v.Decision != DecisionKeep && v.Decision != DecisionDrop {
+		err := fmt.Errorf("verifier: skeptic returned unknown verdict %q", v.Decision)
+		meta["error"] = err.Error()
+		s.record("skeptic answer invalid", time.Since(start), meta)
+		return Verdict{}, err
+	}
+	meta["verdict"] = v.Decision
+	meta["reason"] = v.Reason
+	meta["evidence"] = v.Evidence
+	s.record("skeptic verdict", time.Since(start), meta)
+	return v, nil
+}
+
+func (s *Skeptic) record(msg string, d time.Duration, meta map[string]any) {
+	if s.Trace != nil {
+		s.Trace.Record("skeptic", "verifier", msg, d, meta)
+	}
+}
+
+func findingPrompt(f core.Finding) string {
+	var b strings.Builder
+	b.WriteString("Candidate finding to cross-examine:\n\n")
+	fmt.Fprintf(&b, "Analyzer: %s\nEvidence grade: %s\nFile: %s (lines %d-%d)\nTitle: %s\nDetails: %s\n",
+		f.Analyzer, f.Grade, f.File, f.StartLine, f.EndLine, f.Title, f.Body)
+	if f.Proof != "" {
+		fmt.Fprintf(&b, "Deterministic proof: %s\n", f.Proof)
+	}
+	b.WriteString("\nThe proof was computed by deterministic code and is accurate as a statistic. Your question is whether this deviation is a real defect or a legitimate, intentional exception. Investigate, then answer with the JSON object.")
+	return b.String()
+}
+
+// Pipeline is the Phase 1 Verifier: dedupe -> Skeptic -> rank & cap.
+type Pipeline struct {
+	Skeptic *Skeptic // nil disables the Skeptic (no LLM configured)
+	Workers int
+	Trace   *trace.Recorder
+
+	mu         sync.Mutex
+	rejections []Rejection
+	unverified []string
+}
+
+// Rejections returns findings removed by the Skeptic or by policy, with reasons.
+func (p *Pipeline) Rejections() []Rejection {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]Rejection(nil), p.rejections...)
+}
+
+// Unverified returns IDs of findings kept without a Skeptic verdict.
+func (p *Pipeline) Unverified() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.unverified...)
+}
+
+// Verify implements Verifier. Policy:
+//   - GradeProven: never sent to the Skeptic, never dropped by it.
+//   - GradeObserved: dropped only on an explicit "drop" verdict. If the Skeptic
+//     cannot run (no LLM, budget exhausted, error), the deterministic evidence
+//     stands and the finding is kept, marked unverified.
+//   - GradeInferred: kept only on an explicit "keep" verdict (fail closed).
+func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments int) ([]core.Finding, int, error) {
+	deduped, dupDropped := RankAndCap(raw, 0)
+
+	type result struct {
+		keep bool
+	}
+	results := make([]result, len(deduped))
+	sem := make(chan struct{}, max(1, p.Workers))
+	var wg sync.WaitGroup
+	for i, f := range deduped {
+		if f.Grade == core.GradeProven {
+			results[i].keep = true
+			continue
+		}
+		wg.Add(1)
+		go func(i int, f core.Finding) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				results[i].keep = p.fallback(f, ctx.Err())
+				return
+			}
+			results[i].keep = p.judge(ctx, f)
+		}(i, f)
+	}
+	wg.Wait()
+
+	var survivors []core.Finding
+	skepticDropped := 0
+	for i, f := range deduped {
+		if results[i].keep {
+			survivors = append(survivors, f)
+		} else {
+			skepticDropped++
+		}
+	}
+	kept, capDropped := RankAndCap(survivors, maxComments)
+	if p.Trace != nil {
+		p.Trace.Record("verifier", "pipeline", "verification complete", 0, map[string]any{
+			"raw": len(raw), "duplicates": dupDropped, "skeptic_dropped": skepticDropped,
+			"cap_dropped": capDropped, "kept": len(kept), "max_comments": maxComments,
+		})
+	}
+	return kept, dupDropped + skepticDropped + capDropped, nil
+}
+
+// judge returns whether to keep f.
+func (p *Pipeline) judge(ctx context.Context, f core.Finding) bool {
+	if p.Skeptic == nil {
+		return p.fallback(f, errors.New("skeptic disabled: no LLM provider configured"))
+	}
+	v, err := p.Skeptic.Review(ctx, f)
+	if err != nil {
+		return p.fallback(f, err)
+	}
+	if v.Decision == DecisionDrop {
+		p.reject(f, v.Reason, "skeptic")
+		return false
+	}
+	return true
+}
+
+func (p *Pipeline) fallback(f core.Finding, cause error) bool {
+	if f.Grade == core.GradeObserved {
+		p.mu.Lock()
+		p.unverified = append(p.unverified, f.ID)
+		p.mu.Unlock()
+		if p.Trace != nil {
+			p.Trace.Record("skeptic", "verifier", "kept unverified (deterministic evidence stands)", 0,
+				map[string]any{"finding_id": f.ID, "cause": cause.Error()})
+		}
+		return true
+	}
+	p.reject(f, "not verified by Skeptic: "+cause.Error(), "policy")
+	return false
+}
+
+func (p *Pipeline) reject(f core.Finding, reason, by string) {
+	p.mu.Lock()
+	p.rejections = append(p.rejections, Rejection{Finding: f, Reason: reason, By: by})
+	p.mu.Unlock()
+	if p.Trace != nil {
+		p.Trace.Record("skeptic", "verifier", "finding rejected", 0, map[string]any{
+			"finding_id": f.ID, "file": f.File, "grade": f.Grade.String(), "reason": reason, "by": by,
+		})
+	}
+}

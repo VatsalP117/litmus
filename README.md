@@ -13,8 +13,16 @@ Litmus pairs deterministic verification engines with an adversarial LLM Skeptic 
 ## Quick Start
 ```bash
 CGO_ENABLED=0 go build ./...
+(cd plugins/lang-ts && npm install && npm test)   # builds the TypeScript adapter
 go test -race ./...
-go run ./cmd/litmus check --help
+
+# Review the current branch against main (set ANTHROPIC_API_KEY to enable the Skeptic)
+go run ./cmd/litmus check --repo . --base main
+
+# Or review explicit files without git history
+go run ./cmd/litmus check --repo ./evals/traps/missing-auth --files src/routes/refund.ts,src/routes/health.ts
 ```
+
+Each run writes `.litmus/trace.json` (analyzer timings, every LLM call with tokens and cost, Skeptic verdicts and rejection reasons).
 
 See [SPEC.md](./SPEC.md) for full architecture and roadmap, and [CLAUDE.md](./CLAUDE.md) for agentic development rules.

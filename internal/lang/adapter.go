@@ -47,8 +47,8 @@ type SymbolInfo struct {
 	StartLine int      `json:"start_line"`
 	EndLine   int      `json:"end_line"`
 	Signature string   `json:"signature,omitempty"`
-	Calls     []string `json:"calls,omitempty"`   // Normalized callee names inside this symbol
-	Guards    []string `json:"guards,omitempty"`  // Middleware/auth/validation calls before main work
+	Calls     []string `json:"calls,omitempty"`  // Normalized callee names inside this symbol
+	Guards    []string `json:"guards,omitempty"` // Middleware/auth/validation calls before main work
 	Exported  bool     `json:"exported"`
 	PureHint  bool     `json:"pure_hint"` // True when symbol has no obvious I/O imports
 }
