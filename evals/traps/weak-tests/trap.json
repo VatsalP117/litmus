@@ -1,0 +1,12 @@
+{
+  "name": "weak-tests",
+  "description": "Phase 3 mutation oracle. Branch main = base/; branch pr = base/ + pr/. The PR adds a `total >= 100` bulk discount whose new test only checks a $250 order, so the `>=` -> `>` mutant survives.",
+  "base": "base",
+  "pr": "pr",
+  "open_prs": [],
+  "expect": {
+    "kept": [
+      { "file": "src/pricing.ts", "line": 10, "analyzer": "mutation", "grade": "PROVEN", "kind": "flip_comparison" }
+    ]
+  }
+}

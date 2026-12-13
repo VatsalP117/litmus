@@ -25,11 +25,14 @@ analyzers:
   mutation:
     enabled: true
     max_mutants: 15
-    timeout_sec: 30
+    timeout_sec: 30           # per mutant test run
+    generate_tests: true      # LLM-drafted killing tests, attached only if verified by execution
+    max_test_suggestions: 3
   difffuzz:
     enabled: true
     max_functions: 5
     inputs_per_fn: 30
+    timeout_sec: 30           # per harness batch
   llmreview:
     enabled: true
     max_tool_turns: 6

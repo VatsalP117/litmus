@@ -1,6 +1,11 @@
 package lang
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
 
 // Capability declares what operations a LanguageAdapter supports.
 type Capability string
@@ -12,6 +17,9 @@ const (
 	CapTest        Capability = "test"
 	CapMutate      Capability = "mutate"
 	CapExecSnippet Capability = "exec_snippet"
+	// CapFuzz: the adapter implements Fuzzer (type-directed seeds and
+	// differential harnesses for ExecSnippet).
+	CapFuzz Capability = "fuzz"
 )
 
 // LanguageAdapter is Axis 1 of Litmus's orthogonal plugin architecture.
@@ -87,9 +95,15 @@ type TestResult struct {
 	Passed      bool     `json:"passed"`
 	FailedTests []string `json:"failed_tests,omitempty"`
 	Output      string   `json:"output"`
+	// TestFiles are the test files the run covered; empty means no tests
+	// were found for the requested files (Passed is then vacuous).
+	TestFiles []string `json:"test_files,omitempty"`
+	TimedOut  bool     `json:"timed_out,omitempty"`
+	Runner    string   `json:"runner,omitempty"`
 }
 
 type MutateRequest struct {
+	RepoRoot     string `json:"repo_root"` // tree holding File (e.g. a worktree)
 	File         string `json:"file"`
 	ChangedLines []int  `json:"changed_lines"`
 	MaxMutants   int    `json:"max_mutants"`
@@ -111,6 +125,77 @@ type ExecResult struct {
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
 	TimedOut bool   `json:"timed_out"`
+}
+
+// Fuzzer is implemented by adapters declaring CapFuzz. Values use the
+// "tagged JSON" encoding (SPEC 4, difffuzz): plain JSON plus
+// {"$litmus": tag, ...} objects for NaN, ±Infinity, -0, undefined, dates, bigints.
+type Fuzzer interface {
+	// FuzzSeeds returns type-directed edge-case argument lists for a function.
+	FuzzSeeds(ctx context.Context, req FuzzRequest) (*FuzzSeeds, error)
+	// FuzzHarness returns code for ExecSnippet that calls the function once
+	// per input and prints FuzzOutcome lines (see ParseFuzzOutput).
+	FuzzHarness(ctx context.Context, req FuzzRequest) (string, error)
+}
+
+type FuzzRequest struct {
+	Worktree string            `json:"worktree"`
+	File     string            `json:"file"`
+	Function string            `json:"function"`
+	Count    int               `json:"count,omitempty"`
+	Inputs   []json.RawMessage `json:"inputs,omitempty"` // each a JSON array of tagged arguments
+}
+
+type Param struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Optional bool   `json:"optional"`
+}
+
+type FuzzSeeds struct {
+	Params []Param           `json:"params"`
+	Inputs []json.RawMessage `json:"inputs"`
+}
+
+// FuzzOutcome is one harness result line.
+type FuzzOutcome struct {
+	I       int             `json:"i"`
+	OK      bool            `json:"ok"`
+	Value   json.RawMessage `json:"value,omitempty"`
+	Error   *FuzzError      `json:"error,omitempty"`
+	Display string          `json:"display,omitempty"` // the call, in the target language's syntax
+}
+
+type FuzzError struct {
+	Name    string `json:"name"`
+	Message string `json:"message"`
+}
+
+// FuzzLinePrefix marks harness result lines on stdout.
+const FuzzLinePrefix = "LITMUS_FUZZ "
+
+// ParseFuzzOutput extracts outcomes from harness stdout. A {"fatal": ...}
+// line (module failed to load, function missing) is returned as an error.
+func ParseFuzzOutput(stdout string) ([]FuzzOutcome, error) {
+	var out []FuzzOutcome
+	for _, line := range strings.Split(stdout, "\n") {
+		rest, ok := strings.CutPrefix(line, FuzzLinePrefix)
+		if !ok {
+			continue
+		}
+		var probe struct {
+			Fatal string `json:"fatal"`
+		}
+		if json.Unmarshal([]byte(rest), &probe) == nil && probe.Fatal != "" {
+			return out, fmt.Errorf("lang: fuzz harness: %s", probe.Fatal)
+		}
+		var o FuzzOutcome
+		if err := json.Unmarshal([]byte(rest), &o); err != nil {
+			return out, fmt.Errorf("lang: fuzz harness: bad result line: %w", err)
+		}
+		out = append(out, o)
+	}
+	return out, nil
 }
 
 // WireRequest / WireResponse define the NDJSON stdio contract for external plugins.

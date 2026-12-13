@@ -98,13 +98,13 @@ test("stdio protocol round trip", async () => {
   });
   child.stdin.write(JSON.stringify({ id: "1", method: "capabilities" }) + "\n");
   child.stdin.write("not json\n");
-  child.stdin.write(JSON.stringify({ id: "3", method: "mutate" }) + "\n");
+  child.stdin.write(JSON.stringify({ id: "3", method: "bogus" }) + "\n");
   child.stdin.end();
   await new Promise((resolve) => child.on("close", resolve));
 
   const frames = lines.map((l) => JSON.parse(l));
   assert.equal(frames.length, 3);
-  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols", "typecheck"] } });
+  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz"] } });
   assert.equal(frames[1].ok, false);
   assert.equal(frames[2].id, "3");
   assert.match(frames[2].error, /unsupported method/);

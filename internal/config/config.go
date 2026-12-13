@@ -63,13 +63,19 @@ type OpenPRConfig struct {
 type MutationConfig struct {
 	Enabled    bool `json:"enabled" yaml:"enabled"`
 	MaxMutants int  `json:"max_mutants" yaml:"max_mutants"`
-	TimeoutSec int  `json:"timeout_sec" yaml:"timeout_sec"`
+	TimeoutSec int  `json:"timeout_sec" yaml:"timeout_sec"` // per mutant test run
+	// GenerateTests asks the strong model for a test that kills each
+	// surviving mutant; only tests verified by execution are attached.
+	GenerateTests bool `json:"generate_tests" yaml:"generate_tests"`
+	// MaxTestSuggestions bounds killing-test generation per run.
+	MaxTestSuggestions int `json:"max_test_suggestions" yaml:"max_test_suggestions"`
 }
 
 type DiffFuzzConfig struct {
 	Enabled      bool `json:"enabled" yaml:"enabled"`
 	MaxFunctions int  `json:"max_functions" yaml:"max_functions"`
 	InputsPerFn  int  `json:"inputs_per_fn" yaml:"inputs_per_fn"`
+	TimeoutSec   int  `json:"timeout_sec" yaml:"timeout_sec"` // per harness batch
 }
 
 type LLMReviewConfig struct {
@@ -98,8 +104,8 @@ func Default() Config {
 		Analyzers: AnalyzersConfig{
 			Invariants: InvariantsConfig{Enabled: true, MinSupport: 4, MinConfidence: 0.85},
 			OpenPR:     OpenPRConfig{Enabled: true, MaxOpenPRs: 8, TimeoutSec: 120},
-			Mutation:   MutationConfig{Enabled: true, MaxMutants: 15, TimeoutSec: 30},
-			DiffFuzz:   DiffFuzzConfig{Enabled: true, MaxFunctions: 5, InputsPerFn: 30},
+			Mutation:   MutationConfig{Enabled: true, MaxMutants: 15, TimeoutSec: 30, GenerateTests: true, MaxTestSuggestions: 3},
+			DiffFuzz:   DiffFuzzConfig{Enabled: true, MaxFunctions: 5, InputsPerFn: 30, TimeoutSec: 30},
 			LLMReview:  LLMReviewConfig{Enabled: true, MaxToolTurns: 6},
 			AISlop:     AISlopConfig{Enabled: false},
 		},
@@ -180,6 +186,12 @@ func (c Config) Validate() error {
 	}
 	if op := c.Analyzers.OpenPR; op.MaxOpenPRs < 0 || op.TimeoutSec < 1 {
 		errs = append(errs, fmt.Errorf("analyzers.openpr: max_open_prs must be >= 0 and timeout_sec >= 1, got %d and %d", op.MaxOpenPRs, op.TimeoutSec))
+	}
+	if m := c.Analyzers.Mutation; m.MaxMutants < 0 || m.TimeoutSec < 1 || m.MaxTestSuggestions < 0 {
+		errs = append(errs, fmt.Errorf("analyzers.mutation: max_mutants and max_test_suggestions must be >= 0 and timeout_sec >= 1"))
+	}
+	if f := c.Analyzers.DiffFuzz; f.MaxFunctions < 0 || f.InputsPerFn < 1 || f.TimeoutSec < 1 {
+		errs = append(errs, fmt.Errorf("analyzers.difffuzz: max_functions must be >= 0, inputs_per_fn and timeout_sec >= 1"))
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("config: invalid: %w", errors.Join(errs...))

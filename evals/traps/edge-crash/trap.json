@@ -1,0 +1,19 @@
+{
+  "name": "edge-crash",
+  "description": "Phase 3 difffuzz oracle. Branch main = base/; branch pr = base/ + pr/. The PR rewrites sparkline() to draw value+1 blocks with String.prototype.repeat, which throws RangeError for values <= -2 that base clamped to the lowest bar. The first failing seed is a long array of boundary numbers; it must shrink to the minimal [-2]. mean() is refactored without a behavior change and must not be reported.",
+  "base": "base",
+  "pr": "pr",
+  "open_prs": [],
+  "expect": {
+    "kept": [
+      {
+        "file": "src/chart.ts",
+        "line": 5,
+        "analyzer": "difffuzz",
+        "grade": "PROVEN",
+        "counterexample": "sparkline([-2])",
+        "error": "RangeError"
+      }
+    ]
+  }
+}

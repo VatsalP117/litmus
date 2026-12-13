@@ -2,12 +2,15 @@
  * Litmus TypeScript LanguageAdapter (NDJSON over stdio).
  *
  * Protocol (see SPEC.md Section 3.3):
- *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"typecheck","params":{...}}
+ *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"typecheck"|"test_plan"|"exec_plan"|"mutate"|"fuzz_seeds"|"fuzz_harness","params":{...}}
  *   stdout -> {"id":"1","ok":true,"result":{...}} | {"id":"1","ok":false,"error":"..."}
  *   stderr -> debug logs only (never protocol frames)
  */
 import * as readline from "node:readline";
+import { fuzzHarness, fuzzSeeds, type FuzzParams } from "./fuzz.js";
 import { CAPABILITIES, detect, symbols, typecheck, type SymbolsParams } from "./handlers.js";
+import { mutate, type MutateParams } from "./mutate.js";
+import { execPlan, testPlan, type TestPlanParams } from "./runtime.js";
 
 interface WireRequest {
   id: string;
@@ -33,6 +36,16 @@ export function handleRequest(req: WireRequest): WireResponse {
         return { id: req.id, ok: true, result: symbols((req.params ?? {}) as unknown as SymbolsParams) };
       case "typecheck":
         return { id: req.id, ok: true, result: typecheck((req.params ?? {}) as { worktree?: string }) };
+      case "test_plan":
+        return { id: req.id, ok: true, result: testPlan((req.params ?? {}) as TestPlanParams) };
+      case "exec_plan":
+        return { id: req.id, ok: true, result: execPlan((req.params ?? {}) as { worktree?: string; code?: string }) };
+      case "mutate":
+        return { id: req.id, ok: true, result: mutate((req.params ?? {}) as MutateParams) };
+      case "fuzz_seeds":
+        return { id: req.id, ok: true, result: fuzzSeeds((req.params ?? {}) as FuzzParams) };
+      case "fuzz_harness":
+        return { id: req.id, ok: true, result: fuzzHarness((req.params ?? {}) as FuzzParams) };
       default:
         return { id: req.id, ok: false, error: `unsupported method ${JSON.stringify(req.method)}` };
     }
