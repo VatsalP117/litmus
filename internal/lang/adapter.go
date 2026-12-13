@@ -60,6 +60,27 @@ type SymbolsResponse struct {
 type CheckResult struct {
 	Passed bool   `json:"passed"`
 	Output string `json:"output"`
+	// Diagnostics are the structured errors behind Output (paths relative to
+	// the checked worktree, "/"-separated). Optional for adapters.
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
+}
+
+// Location is a position in a source file (1-based line and column).
+type Location struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Message string `json:"message,omitempty"`
+}
+
+// Diagnostic is one compiler/type-checker error.
+type Diagnostic struct {
+	File    string     `json:"file,omitempty"` // empty for project-level errors
+	Line    int        `json:"line,omitempty"`
+	Column  int        `json:"column,omitempty"`
+	Code    int        `json:"code"`
+	Message string     `json:"message"`
+	Related []Location `json:"related,omitempty"` // e.g. the declaration a bad call refers to
 }
 
 type TestResult struct {

@@ -2,9 +2,11 @@ package analyzer
 
 import (
 	"context"
+	"sync"
 
 	"github.com/vatsalpatel/litmus/internal/config"
 	"github.com/vatsalpatel/litmus/internal/core"
+	"github.com/vatsalpatel/litmus/internal/git"
 	"github.com/vatsalpatel/litmus/internal/lang"
 	"github.com/vatsalpatel/litmus/internal/llm"
 	"github.com/vatsalpatel/litmus/internal/sandbox"
@@ -22,6 +24,49 @@ type ReviewContext struct {
 	Sandbox  sandbox.Runner
 	LLM      llm.Provider
 	Trace    *trace.Recorder
+
+	// Worktrees hands out ephemeral checkouts for experiments; nil when the
+	// review is not of git history (e.g. `check --files`).
+	Worktrees *git.Pool
+	// OpenPRs lists other open changes for collision checks; nil disables openpr.
+	OpenPRs PRSource
+	// Stats collects run counters reported by analyzers; may be nil.
+	Stats *Stats
+}
+
+// PRSource lists other open pull requests (or local branches standing in for
+// them) targeting the same base as the change under review.
+type PRSource interface {
+	// OpenPRs returns candidates, excluding the change under review.
+	OpenPRs(ctx context.Context) ([]core.PullRequest, error)
+	// Fetch makes pr.HeadSHA available in the local object store.
+	Fetch(ctx context.Context, pr core.PullRequest) error
+}
+
+// Stats accumulates ReviewStats counters from concurrent analyzers.
+type Stats struct {
+	mu sync.Mutex
+	s  core.ReviewStats
+}
+
+// Update applies fn under the lock. Nil-safe.
+func (s *Stats) Update(fn func(*core.ReviewStats)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.s)
+}
+
+// Snapshot returns a copy of the counters. Nil-safe.
+func (s *Stats) Snapshot() core.ReviewStats {
+	if s == nil {
+		return core.ReviewStats{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.s
 }
 
 // Analyzer is Axis 2 of Litmus's orthogonal plugin architecture.

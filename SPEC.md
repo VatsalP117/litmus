@@ -81,6 +81,7 @@ Capabilities are declared explicitly so analyzers gracefully skip if a language 
 - `CapDetect` — identify project root, package manager, test runner, tsconfig.
 - `CapSymbols` — AST symbols, changed function bodies/signatures, callers, sibling call-pattern fingerprints.
 - `CapTypecheck` — fast compile/type check (`tsc --noEmit`).
+  - *(Amended in Phase 2)* `CheckResult` gains optional structured `diagnostics` (`file`, `line`, `column`, `code`, `message`, `related[]` locations; paths relative to the checked worktree). `plugins/lang-ts` implements it in-process with the TypeScript Compiler API against the worktree's own `tsconfig.json` (never one found by walking up), so no target-repo code or scripts run.
 - `CapTest` — run related tests (`vitest run --related`, `jest --findRelatedTests`).
 - `CapMutate` — generate syntactically valid AST mutants scoped strictly to changed lines.
 - `CapExecSnippet` — run a temporary generated test/fuzz file inside a worktree and capture structured stdout/stderr/exit code.
@@ -91,7 +92,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 - Request: `{"id":"1","method":"symbols","params":{...}}`
 - Response: `{"id":"1","ok":true,"result":{...}}` or `{"id":"1","ok":false,"error":"..."}`
 - `stderr` is forwarded to the Litmus debug/trace log, never parsed as protocol frames.
-- *(Amended in Phase 1)* Handshake: the first request is `capabilities` → `{"name", "capabilities": [...]}`; adapters declare only what they implement (`plugins/lang-ts` currently: `detect`, `symbols`). The plugin process runs in its own process group with a scrubbed env.
+- *(Amended in Phase 1)* Handshake: the first request is `capabilities` → `{"name", "capabilities": [...]}`; adapters declare only what they implement (`plugins/lang-ts` currently: `detect`, `symbols`, `typecheck`). The plugin process runs in its own process group with a scrubbed env.
 
 ---
 
@@ -119,6 +120,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
   4. If git merges **cleanly** (zero text conflict), run `Typecheck` (`tsc --noEmit`) and affected `RunTests` inside the scrubbed sandbox.
   5. If either fails → stamp **`GradeProven`**: *"Clean git merge with open PR #X, but fails typecheck/tests."*
   6. Optional fast LLM check on overlapping exported types/constants when both PRs touch shared contracts (stamped `GradeInferred`).
+- *(Amended in Phase 2)* Attribution is three-way: Litmus typechecks `HEAD`, the other PR's head **alone**, and the clean merge. `GradeProven` requires errors in the merge that neither side has on its own, compared as `(file, code, message)` multisets so line shifts don't matter (adapters without structured diagnostics: both sides pass alone and the merge fails). A PR already broken on its own, a PR already contained in `HEAD`, and text conflicts produce **no finding** (each outcome is traced). The finding is anchored on a location this PR added—the error site or a related location such as the declaration a broken call points to—else in a file it changed, else the first error site. `CapTest` is not used yet (it arrives with the Phase 3 sandbox runner). Open PRs come from an `analyzer.PRSource`: the GitHub API in `litmus review` (filtered to the same base branch, heads fetched lazily into the object store with no local refs written) or local refs via `litmus check --open-prs a,b`. `analyzers.openpr.timeout_sec` (default `120`) bounds each typecheck.
 
 ### Priority 3: `mutation` — Diff-Scoped Mutation Testing
 - **Requires:** `[CapMutate, CapTest]`
@@ -140,6 +142,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 ### Always-On Core: `llmreview` + `verifier` (Skeptic / Defense Attorney)
 - `llmreview` runs a custom Go tool-calling loop (max `6` turns) with read-only tools: `read_file`, `find_references`, `git_blame`, `read_pkg_types` (reads installed `.d.ts` from `node_modules`). All output is forced to **`GradeInferred`**.
 - `verifier` deduplicates findings by `(file, line-range)`, sends `GradeObserved` & `GradeInferred` findings to the **Skeptic** (whose explicit goal is to refute false positives using repo tools), ranks `GradeProven > GradeObserved > GradeInferred` then by severity/confidence, and enforces `max_comments` (default `5`).
+- *(Amended in Phase 2)* GitHub publishing (`litmus review`, `internal/publisher/github.go`): the diff is computed against `merge-base(base, head)` with 3 context lines, exactly as GitHub renders the PR, and `internal/git.LineMap` maps findings onto it. One review is posted with event `COMMENT` (Litmus never approves or requests changes) using the `line`/`side: RIGHT` API: a finding becomes a single-line comment on the first diff line of its range, or a multi-line ```` ```suggestion ```` block only when `Finding.ReplacesLines` is set and the range lies wholly inside one hunk. Findings that touch no diff line go to the review body. The body starts with an evidence summary card of at most 10 lines. Every comment carries a hidden fingerprint of its finding ID and the body a per-commit marker, so re-runs post nothing twice; if GitHub rejects an inline placement (HTTP 422) the review is re-posted with all findings in the body. `--dry-run` prints the review JSON instead.
 - *(Amended in Phase 1)* Skeptic contract: it returns only `{"verdict":"keep"|"drop","reason","evidence"}` and can never change a grade. Its tools (`read_file`, `list_dir`, `grep`) are in-process, read-only and confined to the repo root (symlink escapes refused). Failure policy: if the Skeptic cannot run (no credentials, budget exhausted, error, unparsable answer), `GradeObserved` findings are **kept and marked unverified** (the deterministic evidence stands) while `GradeInferred` findings are **dropped** (fail closed). Every drop is recorded in `.litmus/trace.json` with its reason.
 
 ### Phase 5 Bonus: `aislop` — AI-Slop & Test-Gaming Detector
@@ -152,6 +155,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 1. **Environment Scrubbing:** Every repo command (`tsc`, `vitest`, `jest`, `node`, fuzz scripts) is launched with an explicit minimal env allowlist (`PATH`, `HOME`, `TMPDIR`, `CI=true`, `NODE_ENV=test`). `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`, and all other host secrets are **stripped**.
 2. **Process-Group Cleanup:** All child processes use `SysProcAttr{Setpgid: true}` so timeouts kill the entire process tree (`-pid`) with zero zombie Node processes.
 3. **Worktree Isolation:** All experiments (`base`, `head`, open-PR merges, mutants) run in ephemeral `git worktree` directories under OS temp dir, symlinking `node_modules` read-only where safe, and cleaned up via `defer` + `git worktree prune`.
+   - *(Amended in Phase 2)* `internal/git.Pool` bounds live worktrees to `review.max_workers`. Worktree git commands run with hooks disabled (`core.hooksPath=/dev/null`), `GIT_LFS_SKIP_SMUDGE=1`, no system config, a scrubbed env and their own process group. `node_modules` (of the reviewed dir and the repo root) is shared by symlink—not enforced read-only; only in-process type checking reads it in Phase 2—and the symlink is unlinked before a worktree is removed so cleanup can never reach the real directory.
 4. **Budget Guardrails:** Hard `max_cost_usd` per run (default `0.25`) enforced inside the `LLMProvider` wrapper; once reached, remaining LLM calls short-circuit gracefully while deterministic `GradeProven` findings still publish.
    - *(Amended in Phase 1)* The cap is enforced by **reservation**: before each call the wrapper reserves a worst-case cost (all input at the cache-write rate + full `max_tokens` of output) and refuses the call if it would cross the cap, so actual spend can never exceed `max_cost_usd`. Models without a known price are billed at a deliberately pessimistic rate.
 

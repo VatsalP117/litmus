@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import ts from "typescript";
 
-export const CAPABILITIES = ["detect", "symbols"] as const;
+export const CAPABILITIES = ["detect", "symbols", "typecheck"] as const;
 
 export interface ProjectInfo {
   language: string;
@@ -271,4 +271,78 @@ function isPureFile(sf: ts.SourceFile): boolean {
   };
   visit(sf);
   return !usesFetch;
+}
+
+export interface Location {
+  file: string;
+  line: number;
+  column: number;
+  message?: string;
+}
+
+export interface Diagnostic {
+  file?: string;
+  line?: number;
+  column?: number;
+  code: number;
+  message: string;
+  related?: Location[];
+}
+
+export interface CheckResult {
+  passed: boolean;
+  output: string;
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * Type-checks the project rooted at `worktree` (which must hold tsconfig.json)
+ * with the TypeScript Compiler API: equivalent to `tsc --noEmit -p <worktree>`,
+ * but in-process, so no target-repo code or scripts are executed.
+ * Only errors are reported. Paths are relative to `worktree`, "/"-separated.
+ */
+export function typecheck(params: { worktree?: string }): CheckResult {
+  const dir = params.worktree;
+  if (!dir || !path.isAbsolute(dir)) throw new Error("typecheck: absolute worktree path is required");
+  const root = path.resolve(dir);
+  // Only the worktree's own tsconfig: never walk up out of the sandbox.
+  const configPath = path.join(root, "tsconfig.json");
+  if (!fs.existsSync(configPath)) throw new Error(`typecheck: no tsconfig.json in ${root}`);
+
+  const configErrors: ts.Diagnostic[] = [];
+  const host: ts.ParseConfigFileHost = {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: (d) => configErrors.push(d),
+  };
+  const overrides: ts.CompilerOptions = { noEmit: true, incremental: false, composite: false };
+  const parsed = ts.getParsedCommandLineOfConfigFile(configPath, overrides, host);
+  let diags: readonly ts.Diagnostic[] = configErrors;
+  if (parsed) {
+    // tsBuildInfoFile would conflict with incremental=false.
+    delete parsed.options.tsBuildInfoFile;
+    const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options });
+    diags = [...configErrors, ...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
+  }
+  const errors = ts
+    .sortAndDeduplicateDiagnostics(diags.filter((d) => d.category === ts.DiagnosticCategory.Error))
+    .slice();
+
+  const rel = (f: string) => path.relative(root, f).split(path.sep).join("/");
+  const loc = (file: ts.SourceFile, start: number) => {
+    const lc = file.getLineAndCharacterOfPosition(start);
+    return { file: rel(file.fileName), line: lc.line + 1, column: lc.character + 1 };
+  };
+  const out: Diagnostic[] = errors.map((d) => {
+    const diag: Diagnostic = { code: d.code, message: ts.flattenDiagnosticMessageText(d.messageText, "\n") };
+    if (d.file && d.start !== undefined) Object.assign(diag, loc(d.file, d.start));
+    const related = (d.relatedInformation ?? [])
+      .filter((r) => r.file && r.start !== undefined)
+      .map((r) => ({ ...loc(r.file!, r.start!), message: ts.flattenDiagnosticMessageText(r.messageText, "\n") }));
+    if (related.length) diag.related = related;
+    return diag;
+  });
+  const output = out
+    .map((d) => `${d.file ? `${d.file}(${d.line},${d.column}): ` : ""}error TS${d.code}: ${d.message}`)
+    .join("\n");
+  return { passed: out.length === 0, output, diagnostics: out };
 }

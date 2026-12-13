@@ -14,7 +14,7 @@ import (
 	"github.com/vatsalpatel/litmus/internal/review"
 )
 
-const version = "0.1.0-dev"
+const version = "0.2.0-dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -26,8 +26,7 @@ func main() {
 	case "check":
 		runCheck(os.Args[2:])
 	case "review":
-		fmt.Fprintln(os.Stderr, "litmus review (GitHub PR mode): planned for Phase 2 — see SPEC.md")
-		os.Exit(2)
+		runReview(os.Args[2:])
 	case "eval":
 		fmt.Fprintln(os.Stderr, "litmus eval (offline benchmark suite): planned for Phase 4 — see SPEC.md")
 		os.Exit(2)
@@ -48,6 +47,8 @@ func runCheck(args []string) {
 	base := fs.String("base", "main", "Base git ref to diff against")
 	head := fs.String("head", "HEAD", "Head git ref to review")
 	files := fs.String("files", "", "Comma-separated repo-relative files to review as newly added (skips git diff)")
+	openPRs := fs.String("open-prs", "", "Comma-separated local refs to treat as other open PRs (openpr collision check)")
+	mergeBase := fs.Bool("merge-base", false, "Diff --head against merge-base(--base, --head), as GitHub does for PRs")
 	cfgPath := fs.String("config", "", "Config file (default <repo>/.litmus.yaml)")
 	tracePath := fs.String("trace", "", "Trace output path (default review.trace_path inside --repo)")
 	noLLM := fs.Bool("no-llm", false, "Skip the LLM Skeptic; OBSERVED findings are reported unverified")
@@ -59,18 +60,13 @@ func runCheck(args []string) {
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 
-	var fileList []string
-	for _, f := range strings.Split(*files, ",") {
-		if f = strings.TrimSpace(f); f != "" {
-			fileList = append(fileList, f)
-		}
-	}
-
 	res, err := review.Run(ctx, review.Options{
 		RepoDir:    *repo,
 		Base:       *base,
 		Head:       *head,
-		Files:      fileList,
+		Files:      splitList(*files),
+		OpenPRRefs: splitList(*openPRs),
+		MergeBase:  *mergeBase,
 		ConfigPath: *cfgPath,
 		TracePath:  *tracePath,
 		NoLLM:      *noLLM,
@@ -92,19 +88,34 @@ func runCheck(args []string) {
 	fmt.Fprintf(os.Stdout, "\nTrace: %s\n", res.TracePath)
 }
 
+func splitList(s string) []string {
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func printUsage() {
 	fmt.Print(`Litmus — Evidence-first, proof-carrying AI PR review harness
 
 Usage:
   litmus check  [--repo PATH] [--base REF] [--head REF]   Run local review on a branch diff
-                [--files a.ts,b.ts] [--no-llm] [--config FILE] [--trace FILE]
-  litmus review --pr NUMBER                               Review a GitHub PR (Phase 2)
+                [--files a.ts,b.ts] [--open-prs ref1,ref2] [--merge-base]
+                [--no-llm] [--config FILE] [--trace FILE]
+  litmus review [--pr NUMBER] [--dry-run] [--repo PATH]   Review a GitHub PR and post inline comments
+                [--github-repo owner/name] [--no-llm]
   litmus eval   [--suite PATH]                            Run offline eval benchmark (Phase 4)
   litmus version                                          Print version
 
 LLM credentials are read from the environment (ANTHROPIC_API_KEY, or
 OPENAI_API_KEY for openai_compat; override with llm.api_key_env). Without a key
 the Skeptic is skipped and OBSERVED findings are reported unverified.
+litmus review reads GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL and
+GITHUB_EVENT_PATH (as set by GitHub Actions); the token never reaches
+target-repo subprocesses.
 The TypeScript adapter is found at plugins/lang-ts/dist/index.js (or $LITMUS_LANG_TS).
 `)
 }

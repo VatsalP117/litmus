@@ -1,0 +1,14 @@
+{
+  "name": "openpr-collision",
+  "description": "Phase 2 oracle. Branch main = base/. Branch pr = base/ + pr/ (the change under review). Each open-prs/<name>/ overlay on base/ is a branch standing in for another open PR.",
+  "base": "base",
+  "pr": "pr",
+  "open_prs": ["invoice-export", "greeting", "rounding-fix", "broken-alone"],
+  "expect": {
+    "kept": [
+      { "file": "src/money.ts", "line": 6, "analyzer": "openpr", "grade": "PROVEN", "collides_with": "invoice-export" }
+    ],
+    "text_conflicts": ["rounding-fix"],
+    "no_finding": ["greeting", "broken-alone"]
+  }
+}

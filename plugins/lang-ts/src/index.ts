@@ -2,12 +2,12 @@
  * Litmus TypeScript LanguageAdapter (NDJSON over stdio).
  *
  * Protocol (see SPEC.md Section 3.3):
- *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols","params":{...}}
+ *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"typecheck","params":{...}}
  *   stdout -> {"id":"1","ok":true,"result":{...}} | {"id":"1","ok":false,"error":"..."}
  *   stderr -> debug logs only (never protocol frames)
  */
 import * as readline from "node:readline";
-import { CAPABILITIES, detect, symbols, type SymbolsParams } from "./handlers.js";
+import { CAPABILITIES, detect, symbols, typecheck, type SymbolsParams } from "./handlers.js";
 
 interface WireRequest {
   id: string;
@@ -31,6 +31,8 @@ export function handleRequest(req: WireRequest): WireResponse {
         return { id: req.id, ok: true, result: detect((req.params ?? {}) as { repo_root?: string }) };
       case "symbols":
         return { id: req.id, ok: true, result: symbols((req.params ?? {}) as unknown as SymbolsParams) };
+      case "typecheck":
+        return { id: req.id, ok: true, result: typecheck((req.params ?? {}) as { worktree?: string }) };
       default:
         return { id: req.id, ok: false, error: `unsupported method ${JSON.stringify(req.method)}` };
     }

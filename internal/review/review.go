@@ -18,6 +18,7 @@ import (
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
 	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
+	"github.com/vatsalpatel/litmus/internal/analyzer/openpr"
 	"github.com/vatsalpatel/litmus/internal/config"
 	"github.com/vatsalpatel/litmus/internal/core"
 	"github.com/vatsalpatel/litmus/internal/git"
@@ -38,6 +39,14 @@ type Options struct {
 	ConfigPath string // optional; default <RepoDir>/.litmus.yaml
 	TracePath  string // optional; overrides review.trace_path
 	NoLLM      bool   // skip the Skeptic even if credentials exist
+	// MergeBase diffs Head against merge-base(Base, Head), as GitHub does for
+	// pull requests, instead of against Base directly.
+	MergeBase bool
+
+	// OpenPRs supplies other open PRs for the openpr analyzer (e.g. GitHub).
+	OpenPRs analyzer.PRSource
+	// OpenPRRefs treats these local refs as open PRs when OpenPRs is nil.
+	OpenPRRefs []string
 
 	// Provider overrides the configured LLM provider (tests, embedding).
 	Provider llm.Provider
@@ -52,6 +61,7 @@ type Options struct {
 // Result carries everything a run produced.
 type Result struct {
 	Report     *core.ReviewReport
+	Diffs      []core.FileDiff // the reviewed diff (paths relative to the repo dir)
 	Rejections []verifier.Rejection
 	TracePath  string
 	Trace      *trace.Recorder
@@ -123,6 +133,8 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	if len(opt.Files) > 0 {
 		diffs, err = git.SyntheticAdd(repo, opt.Files)
 		report.BaseRef, report.HeadRef = "(none)", "(working tree files)"
+	} else if opt.MergeBase {
+		diffs, err = git.DiffMergeBase(ctx, repo, opt.Base, opt.Head)
 	} else {
 		diffs, err = git.Diff(ctx, repo, opt.Base, opt.Head)
 	}
@@ -132,6 +144,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		}
 		return res, fmt.Errorf("review: diff: %w", err)
 	}
+	res.Diffs = diffs
 	changed := make([]string, 0, len(diffs))
 	for _, d := range diffs {
 		changed = append(changed, d.Path)
@@ -155,17 +168,39 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	// 3. Analyzers.
 	rc := &analyzer.ReviewContext{
 		RepoRoot: repo, BaseRef: opt.Base, HeadRef: opt.Head, Diffs: diffs,
-		Config: cfg, Lang: adapter, Sandbox: sandbox.NewSafeRunner(), Trace: rec,
+		Config: cfg, Lang: adapter, Sandbox: sandbox.NewSafeRunner(), Trace: rec, Stats: &analyzer.Stats{},
 	}
 	reg := analyzer.NewRegistry()
 	if cfg.Analyzers.Invariants.Enabled {
 		reg.Register(invariants.New())
+	}
+	if cfg.Analyzers.OpenPR.Enabled && len(opt.Files) == 0 {
+		src := opt.OpenPRs
+		if src == nil && len(opt.OpenPRRefs) > 0 {
+			src = openpr.RefSource{RepoDir: repo, Base: opt.Base, Refs: opt.OpenPRRefs}
+		}
+		if src != nil {
+			pool, perr := git.NewPool(ctx, repo, cfg.Review.MaxWorkers)
+			if perr != nil {
+				fmt.Fprintf(logw, "litmus: warning: openpr disabled: %v\n", perr)
+				report.SummaryLines = append(report.SummaryLines, "openpr disabled: "+perr.Error())
+			} else {
+				defer func() {
+					if cerr := pool.Close(); cerr != nil {
+						fmt.Fprintf(logw, "litmus: warning: %v\n", cerr)
+					}
+				}()
+				rc.OpenPRs, rc.Worktrees = src, pool
+				reg.Register(openpr.New())
+			}
+		}
 	}
 	var eligible []analyzer.Analyzer
 	if adapter != nil {
 		eligible = reg.Eligible(adapter)
 	}
 	raw := runAnalyzers(ctx, eligible, rc, report)
+	report.Stats = rc.Stats.Snapshot()
 	report.Stats.FindingsRaw = len(raw)
 	for _, f := range raw {
 		if f.Grade == core.GradeProven || f.Grade == core.GradeObserved {
@@ -206,6 +241,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	report.Findings = kept
 	report.Stats.FindingsDropped = dropped
 	res.Rejections = pipe.Rejections()
+	report.UnverifiedIDs = pipe.Unverified()
 	if metered != nil {
 		report.Stats.TotalCostUSD = metered.SpentUSD()
 	}
@@ -222,7 +258,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 
 // deterministicAnalyzers may stamp GradeObserved/GradeProven. Any other
 // analyzer (e.g. an LLM-backed one) emitting those grades is a bug.
-var deterministicAnalyzers = map[string]bool{invariants.Name: true}
+var deterministicAnalyzers = map[string]bool{invariants.Name: true, openpr.Name: true}
 
 func runAnalyzers(ctx context.Context, as []analyzer.Analyzer, rc *analyzer.ReviewContext, report *core.ReviewReport) []core.Finding {
 	type out struct {
