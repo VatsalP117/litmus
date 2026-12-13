@@ -174,6 +174,38 @@ func (w *Worktree) Merge(ctx context.Context, rev string) (*MergeResult, error) 
 	return &MergeResult{Conflicts: files, Output: out}, nil
 }
 
+// Commit records the worktree's changes to paths (relative to Dir) as a new
+// commit on top of its checkout, with a fixed identity and hooks disabled,
+// and returns its SHA. The worktree stays detached; no ref is written.
+func (w *Worktree) Commit(ctx context.Context, msg string, paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", errors.New("git: commit: no paths")
+	}
+	add := append([]string{"add", "-A", "--"}, paths...)
+	if _, err := w.pool.git(ctx, w.Dir, add...); err != nil {
+		return "", fmt.Errorf("git: commit: add: %w", err)
+	}
+	if _, err := w.pool.git(ctx, w.Dir, "-c", "user.name=Litmus", "-c", "user.email=litmus@users.noreply.github.com",
+		"-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
+		return "", fmt.Errorf("git: commit: %w", err)
+	}
+	out, err := w.pool.git(ctx, w.Dir, "rev-parse", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("git: commit: %w", err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// DiffFrom returns `git diff from HEAD` for the worktree, with paths relative
+// to the repository root (ready for `git apply` there).
+func (w *Worktree) DiffFrom(ctx context.Context, from string) (string, error) {
+	out, err := w.pool.git(ctx, w.Root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", from, "HEAD", "--")
+	if err != nil {
+		return "", fmt.Errorf("git: diff: %w", err)
+	}
+	return out, nil
+}
+
 // Release removes the worktree and frees its slot. Safe to call twice.
 func (w *Worktree) Release() {
 	w.once.Do(func() {

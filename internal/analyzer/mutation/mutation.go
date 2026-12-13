@@ -44,6 +44,8 @@ type Result struct {
 	Tests    *lang.TestResult
 	Duration time.Duration
 	Err      error
+	// Example is an input on which the mutant behaves differently from HEAD.
+	Example *Divergence
 }
 
 // Run implements analyzer.Analyzer.
@@ -146,7 +148,36 @@ func (a *Analyzer) Run(ctx context.Context, rc *analyzer.ReviewContext) ([]core.
 		return nil, fmt.Errorf("mutation: %w", ctx.Err())
 	}
 
-	// 4. Findings, with verified killing tests where possible.
+	// 4. Drop likely-equivalent mutants: if no input makes the mutated
+	// function behave differently, no test could kill the mutant. Kept
+	// survivors gain a concrete input as extra evidence.
+	if cfg.EquivalenceCheck && len(survivors) > 0 {
+		kept := survivors[:0]
+		inputs := max(rc.Config.Analyzers.DiffFuzz.InputsPerFn, 30)
+		for _, r := range survivors {
+			start := time.Now()
+			eq := CheckEquivalence(ctx, rc, head, r.Mutant, inputs, timeout)
+			meta := map[string]any{"id": r.Mutant.ID, "checked": eq.Checked, "inputs": eq.Inputs, "reason": eq.Reason}
+			switch {
+			case eq.Checked && eq.Divergence == nil:
+				meta["verdict"] = "likely equivalent: dropped"
+				record(rc, "equivalence check", time.Since(start), meta)
+				continue
+			case eq.Divergence != nil:
+				meta["verdict"] = "distinguished"
+				meta["example"] = eq.Divergence.Call
+				r.Example = eq.Divergence
+			default:
+				meta["verdict"] = "not checked: kept"
+			}
+			record(rc, "equivalence check", time.Since(start), meta)
+			kept = append(kept, r)
+		}
+		rc.Stats.Update(func(s *core.ReviewStats) { s.MutantsSurvived -= len(survivors) - len(kept) })
+		survivors = kept
+	}
+
+	// 5. Findings, with verified killing tests where possible.
 	gen := &testGenerator{rc: rc, head: head, timeout: timeout, runner: base.Runner}
 	var findings []core.Finding
 	for i, r := range survivors {
@@ -273,6 +304,10 @@ func toFinding(r Result, head string, base *lang.TestResult, kill *KillTest) cor
 	fmt.Fprintf(&proof, "head %s: %d related test file(s) pass (%s)\n", short(head), len(base.TestFiles), base.Runner)
 	fmt.Fprintf(&proof, "mutant %s (%s) at %s:%d: `%s` → `%s`\n", m.ID, m.Kind, m.File, m.Line, oneLine(m.Original), oneLine(m.Replacement))
 	fmt.Fprintf(&proof, "tests with the mutant applied: pass (exit 0, %s): %s", r.Duration.Round(10*time.Millisecond), tests)
+	if ex := r.Example; ex != nil {
+		body += fmt.Sprintf(" For example, `%s` %s on HEAD but %s with the mutant.", ex.Call, ex.Head, ex.Mutant)
+		fmt.Fprintf(&proof, "\ndistinguishing input: %s → head %s; mutant %s", ex.Call, ex.Head, ex.Mutant)
+	}
 	f := core.Finding{
 		ID:         fmt.Sprintf("mutation:%s:%d:%s:%s", m.File, m.Line, m.Kind, hex.EncodeToString(sum[:4])),
 		Analyzer:   Name,
@@ -287,7 +322,7 @@ func toFinding(r Result, head string, base *lang.TestResult, kill *KillTest) cor
 		Confidence: 1,
 	}
 	if kill != nil {
-		f.Suggestion = kill.Code
+		f.Suggestion, f.SuggestionFile = kill.Code, kill.Path
 		f.Body += fmt.Sprintf(" The suggested test (`%s`) was verified: it passes on HEAD and fails on the mutant.", kill.Path)
 		f.Proof += fmt.Sprintf("\nsuggested test %s: passes on head, fails on mutant %s", kill.Path, m.ID)
 	}

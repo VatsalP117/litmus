@@ -377,6 +377,14 @@ func (a *StdioAdapter) FuzzHarness(ctx context.Context, req FuzzRequest) (string
 	return out.Code, nil
 }
 
+func (a *StdioAdapter) SlopScan(ctx context.Context, req SlopRequest) (*SlopResult, error) {
+	var out SlopResult
+	if err := a.call(ctx, CapSlop, "slop_scan", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // TargetEnv is added to the scrubbed environment of target-repo processes.
 var TargetEnv = []string{"CI=true", "NODE_ENV=test"}
 

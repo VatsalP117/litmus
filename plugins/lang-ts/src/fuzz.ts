@@ -36,6 +36,47 @@ interface Ctx {
   sf: ts.SourceFile;
   aliases: Map<string, ts.TypeNode | ts.InterfaceDeclaration>;
   depth: number;
+  /** Number pool: 0, then constants mined from the function body, then NUMBERS. */
+  numbers: Tagged[];
+}
+
+/**
+ * Numeric constants a function compares against are where its behavior
+ * changes (`total >= 100`): seed each with its neighbours. Constant
+ * products/powers of literals (`2 ** 52`) are folded.
+ */
+export function minedNumbers(body: ts.Node | undefined, cap = 12): number[] {
+  const out: number[] = [];
+  const add = (v: number) => {
+    for (const x of [v, v - 1, v + 1]) {
+      if (Number.isFinite(x) && !out.includes(x) && out.length < cap * 3) out.push(x);
+    }
+  };
+  const value = (e: ts.Node): number | undefined => {
+    if (ts.isNumericLiteral(e)) return Number(e.text);
+    if (ts.isParenthesizedExpression(e)) return value(e.expression);
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken) {
+      const v = value(e.operand);
+      return v === undefined ? undefined : -v;
+    }
+    if (ts.isBinaryExpression(e)) {
+      const l = value(e.left), r = value(e.right);
+      if (l === undefined || r === undefined) return undefined;
+      if (e.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) return l ** r;
+      if (e.operatorToken.kind === ts.SyntaxKind.AsteriskToken) return l * r;
+    }
+    return undefined;
+  };
+  const visit = (n: ts.Node) => {
+    const v = value(n);
+    if (v !== undefined) {
+      add(v);
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  if (body) visit(body);
+  return out.slice(0, cap * 3);
 }
 
 /** Value pool for a type annotation (AST only; local aliases/interfaces are expanded). */
@@ -44,7 +85,7 @@ function pool(t: ts.TypeNode | undefined, c: Ctx): Tagged[] {
   const sub = (n: ts.TypeNode | undefined) => pool(n, { ...c, depth: c.depth + 1 });
   switch (t.kind) {
     case ts.SyntaxKind.NumberKeyword:
-      return NUMBERS;
+      return c.numbers;
     case ts.SyntaxKind.StringKeyword:
       return STRINGS;
     case ts.SyntaxKind.BooleanKeyword:
@@ -177,7 +218,17 @@ export function fuzzSeeds(params: FuzzParams): { params: Param[]; inputs: Tagged
     if (ts.isTypeAliasDeclaration(s)) aliases.set(s.name.text, s.type);
     if (ts.isInterfaceDeclaration(s)) aliases.set(s.name.text, s);
   }
-  const ctx: Ctx = { sf, aliases, depth: 0 };
+  const mined = minedNumbers((decl as ts.FunctionLikeDeclaration).body);
+  const numbers: Tagged[] = [];
+  const keys = new Set<string>();
+  for (const v of [0, ...mined, ...NUMBERS]) {
+    const k = JSON.stringify(v);
+    if (!keys.has(k)) {
+      keys.add(k);
+      numbers.push(v);
+    }
+  }
+  const ctx: Ctx = { sf, aliases, depth: 0, numbers };
   const ps: Param[] = [];
   const pools: Tagged[][] = [];
   for (const p of decl.parameters) {

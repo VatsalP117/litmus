@@ -1,0 +1,8 @@
+{
+  "name": "clean-error-handling",
+  "description": "Clean PR (aislop precision). Error handling that looks like slop but is not: catches that rethrow with a cause, an isValidJSON predicate, a commented best-effort cleanup, valid fake-http options, a new helper with no existing twin. The test change strengthens assertions (assert.ok -> assert.equal), renames a test, and adds an expected-error test whose catch asserts on the error. Litmus must post zero comments.",
+  "tags": ["clean", "aislop"],
+  "base": "base",
+  "pr": "pr",
+  "expect": { "kept": [] }
+}

@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import ts from "typescript";
 
-export const CAPABILITIES = ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz"] as const;
+export const CAPABILITIES = ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz", "slop"] as const;
 
 export interface ProjectInfo {
   language: string;

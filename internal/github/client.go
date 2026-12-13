@@ -78,18 +78,34 @@ type PR struct {
 }
 
 type Ref struct {
-	Ref string `json:"ref"`
-	SHA string `json:"sha"`
+	Ref  string `json:"ref"`
+	SHA  string `json:"sha"`
+	Repo *Repo  `json:"repo,omitempty"`
+}
+
+// Repo identifies a repository ("owner/name"); nil for a deleted fork.
+type Repo struct {
+	FullName string `json:"full_name"`
+	CloneURL string `json:"clone_url,omitempty"`
+}
+
+// User is a comment author.
+type User struct {
+	Login string `json:"login"`
+	Type  string `json:"type"` // User | Bot | Organization
 }
 
 // ReviewComment is an inline comment, either to post or as listed.
 type ReviewComment struct {
-	Path      string `json:"path"`
-	Line      int    `json:"line,omitempty"`
-	Side      string `json:"side,omitempty"`
-	StartLine int    `json:"start_line,omitempty"`
-	StartSide string `json:"start_side,omitempty"`
-	Body      string `json:"body"`
+	ID          int64  `json:"id,omitempty"`
+	InReplyToID int64  `json:"in_reply_to_id,omitempty"`
+	User        *User  `json:"user,omitempty"`
+	Path        string `json:"path"`
+	Line        int    `json:"line,omitempty"`
+	Side        string `json:"side,omitempty"`
+	StartLine   int    `json:"start_line,omitempty"`
+	StartSide   string `json:"start_side,omitempty"`
+	Body        string `json:"body"`
 }
 
 // ReviewRequest creates a submitted review in one call.
@@ -192,6 +208,44 @@ func (c *Client) ListReviews(ctx context.Context, number, limit int) ([]Review, 
 // CreateReview submits a review with inline comments.
 func (c *Client) CreateReview(ctx context.Context, number int, req ReviewRequest) error {
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews", c.Owner, c.Repo, number), req, nil)
+}
+
+// GetReviewComment fetches one inline review comment.
+func (c *Client) GetReviewComment(ctx context.Context, id int64) (*ReviewComment, error) {
+	var rc ReviewComment
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/comments/%d", c.Owner, c.Repo, id), nil, &rc); err != nil {
+		return nil, err
+	}
+	return &rc, nil
+}
+
+// ReplyToReviewComment answers in the thread of inline comment id.
+func (c *Client) ReplyToReviewComment(ctx context.Context, number int, id int64, body string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/pulls/%d/comments/%d/replies", c.Owner, c.Repo, number, id),
+		map[string]string{"body": body}, nil)
+}
+
+// CreateIssueComment posts a top-level comment on a PR (or issue).
+func (c *Client) CreateIssueComment(ctx context.Context, number int, body string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/issues/%d/comments", c.Owner, c.Repo, number),
+		map[string]string{"body": body}, nil)
+}
+
+// CommentKind says which API a comment ID belongs to.
+type CommentKind string
+
+const (
+	KindIssue  CommentKind = "issue"  // top-level PR conversation
+	KindReview CommentKind = "review" // inline, on the diff
+)
+
+// AddReaction reacts to a comment (content: "eyes", "+1", "confused", ...).
+func (c *Client) AddReaction(ctx context.Context, kind CommentKind, id int64, content string) error {
+	path := fmt.Sprintf("/repos/%s/%s/issues/comments/%d/reactions", c.Owner, c.Repo, id)
+	if kind == KindReview {
+		path = fmt.Sprintf("/repos/%s/%s/pulls/comments/%d/reactions", c.Owner, c.Repo, id)
+	}
+	return c.do(ctx, http.MethodPost, path, map[string]string{"content": content}, nil)
 }
 
 // paginate walks ?page=N&per_page=100 until a short page or limit items.

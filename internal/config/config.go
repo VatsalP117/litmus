@@ -69,6 +69,10 @@ type MutationConfig struct {
 	GenerateTests bool `json:"generate_tests" yaml:"generate_tests"`
 	// MaxTestSuggestions bounds killing-test generation per run.
 	MaxTestSuggestions int `json:"max_test_suggestions" yaml:"max_test_suggestions"`
+	// EquivalenceCheck fuzzes a surviving mutant's (pure, exported) function
+	// on HEAD and on the mutant; mutants no input distinguishes are dropped
+	// as likely equivalent.
+	EquivalenceCheck bool `json:"equivalence_check" yaml:"equivalence_check"`
 }
 
 type DiffFuzzConfig struct {
@@ -104,10 +108,10 @@ func Default() Config {
 		Analyzers: AnalyzersConfig{
 			Invariants: InvariantsConfig{Enabled: true, MinSupport: 4, MinConfidence: 0.85},
 			OpenPR:     OpenPRConfig{Enabled: true, MaxOpenPRs: 8, TimeoutSec: 120},
-			Mutation:   MutationConfig{Enabled: true, MaxMutants: 15, TimeoutSec: 30, GenerateTests: true, MaxTestSuggestions: 3},
+			Mutation:   MutationConfig{Enabled: true, MaxMutants: 15, TimeoutSec: 30, GenerateTests: true, MaxTestSuggestions: 3, EquivalenceCheck: true},
 			DiffFuzz:   DiffFuzzConfig{Enabled: true, MaxFunctions: 5, InputsPerFn: 30, TimeoutSec: 30},
 			LLMReview:  LLMReviewConfig{Enabled: true, MaxToolTurns: 6},
-			AISlop:     AISlopConfig{Enabled: false},
+			AISlop:     AISlopConfig{Enabled: true},
 		},
 	}
 }

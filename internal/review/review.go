@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
+	"github.com/vatsalpatel/litmus/internal/analyzer/aislop"
 	"github.com/vatsalpatel/litmus/internal/analyzer/difffuzz"
 	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
 	"github.com/vatsalpatel/litmus/internal/analyzer/mutation"
@@ -49,6 +50,9 @@ type Options struct {
 	OpenPRs analyzer.PRSource
 	// OpenPRRefs treats these local refs as open PRs when OpenPRs is nil.
 	OpenPRRefs []string
+	// OnlyAnalyzers, when set, runs just these (enabled) analyzers, e.g. to
+	// re-check one finding after a fix.
+	OnlyAnalyzers []string
 
 	// Provider overrides the configured LLM provider (tests, embedding).
 	Provider llm.Provider
@@ -62,8 +66,10 @@ type Options struct {
 
 // Result carries everything a run produced.
 type Result struct {
-	Report     *core.ReviewReport
-	Diffs      []core.FileDiff // the reviewed diff (paths relative to the repo dir)
+	Report *core.ReviewReport
+	Diffs  []core.FileDiff // the reviewed diff (paths relative to the repo dir)
+	// Raw is every analyzer finding before the Skeptic, dedupe and cap.
+	Raw        []core.Finding
 	Rejections []verifier.Rejection
 	TracePath  string
 	Trace      *trace.Recorder
@@ -158,7 +164,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	}
 
 	// 2. Language adapter.
-	adapter, closeAdapter, err := startTSAdapter(ctx, opt, repo, rec)
+	adapter, closeAdapter, err := StartAdapter(ctx, opt.PluginCommand, repo, rec)
 	if err != nil {
 		report.SummaryLines = append(report.SummaryLines, "Language adapter unavailable: "+err.Error())
 		fmt.Fprintf(logw, "litmus: warning: %v\n", err)
@@ -201,8 +207,22 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	}
 	reg := analyzer.NewRegistry()
 	an := cfg.Analyzers
+	if len(opt.OnlyAnalyzers) > 0 {
+		only := map[string]bool{}
+		for _, n := range opt.OnlyAnalyzers {
+			only[n] = true
+		}
+		an.Invariants.Enabled = an.Invariants.Enabled && only[invariants.Name]
+		an.OpenPR.Enabled = an.OpenPR.Enabled && only[openpr.Name]
+		an.Mutation.Enabled = an.Mutation.Enabled && only[mutation.Name]
+		an.DiffFuzz.Enabled = an.DiffFuzz.Enabled && only[difffuzz.Name]
+		an.AISlop.Enabled = an.AISlop.Enabled && only[aislop.Name]
+	}
 	if an.Invariants.Enabled {
 		reg.Register(invariants.New())
+	}
+	if an.AISlop.Enabled {
+		reg.Register(aislop.New())
 	}
 	// Execution-based analyzers need git history to check out worktrees.
 	if len(opt.Files) == 0 && (an.OpenPR.Enabled || an.Mutation.Enabled || an.DiffFuzz.Enabled) {
@@ -240,6 +260,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		eligible = reg.Eligible(adapter)
 	}
 	raw := runAnalyzers(ctx, eligible, rc, report)
+	res.Raw = raw
 	report.Stats = rc.Stats.Snapshot()
 	report.Stats.FindingsRaw = len(raw)
 	for _, f := range raw {
@@ -276,7 +297,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 // deterministicAnalyzers may stamp GradeObserved/GradeProven. Any other
 // analyzer (e.g. an LLM-backed one) emitting those grades is a bug.
 var deterministicAnalyzers = map[string]bool{
-	invariants.Name: true, openpr.Name: true, mutation.Name: true, difffuzz.Name: true,
+	invariants.Name: true, openpr.Name: true, mutation.Name: true, difffuzz.Name: true, aislop.Name: true,
 }
 
 func runAnalyzers(ctx context.Context, as []analyzer.Analyzer, rc *analyzer.ReviewContext, report *core.ReviewReport) []core.Finding {
@@ -313,8 +334,10 @@ func runAnalyzers(ctx context.Context, as []analyzer.Analyzer, rc *analyzer.Revi
 	return all
 }
 
-func startTSAdapter(ctx context.Context, opt Options, repo string, rec *trace.Recorder) (lang.LanguageAdapter, func(), error) {
-	cmd := opt.PluginCommand
+// StartAdapter launches the TypeScript language adapter for repo (cmd
+// overrides how it is launched) and performs the handshake. The returned
+// func stops it.
+func StartAdapter(ctx context.Context, cmd []string, repo string, rec *trace.Recorder) (lang.LanguageAdapter, func(), error) {
 	if len(cmd) == 0 {
 		script, err := lang.LocateTSPlugin()
 		if err != nil {

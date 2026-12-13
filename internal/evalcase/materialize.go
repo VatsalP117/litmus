@@ -87,7 +87,7 @@ func Materialize(ctx context.Context, c *Case, dst string, opt Options) (*Repo, 
 func materializeFiles(ctx context.Context, c *Case, dst string) error {
 	skip := func(rel string) bool {
 		return rel == ManifestName || rel == "README.md" || strings.HasPrefix(rel, ".litmus") ||
-			strings.Contains(rel, "node_modules")
+			hasSegment(rel, "node_modules")
 	}
 	if err := copyTree(c.Dir, dst, skip); err != nil {
 		return err
@@ -124,7 +124,7 @@ func materializeOverlay(ctx context.Context, c *Case, dst string) error {
 		if st, err := os.Stat(src); err != nil || !st.IsDir() {
 			return fmt.Errorf("overlay %s is not a directory", dir)
 		}
-		return copyTree(src, dst, func(rel string) bool { return strings.Contains(rel, "node_modules") })
+		return copyTree(src, dst, func(rel string) bool { return hasSegment(rel, "node_modules") })
 	}
 	commit := func(msg string) error {
 		if err := gitRun(ctx, dst, "add", "-A"); err != nil {
@@ -400,6 +400,30 @@ func isHex(s string) bool {
 	return true
 }
 
+// FixtureModules is how a case ships a committed dependency (e.g. a tiny
+// library's .d.ts): a real node_modules directory in a case is never copied
+// (it is a local install), but _node_modules is copied as node_modules.
+const FixtureModules = "_node_modules"
+
+func fixtureModules(rel string) string {
+	parts := strings.Split(rel, "/")
+	for i, p := range parts {
+		if p == FixtureModules {
+			parts[i] = "node_modules"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+func hasSegment(rel, seg string) bool {
+	for _, p := range strings.Split(rel, "/") {
+		if p == seg {
+			return true
+		}
+	}
+	return false
+}
+
 func copyTree(src, dst string, skip func(rel string) bool) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -430,7 +454,7 @@ func copyTree(src, dst string, skip func(rel string) bool) error {
 		if err != nil {
 			return err
 		}
-		target := filepath.Join(dst, filepath.FromSlash(rel))
+		target := filepath.Join(dst, filepath.FromSlash(fixtureModules(rel)))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}

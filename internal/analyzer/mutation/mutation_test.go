@@ -66,3 +66,29 @@ func TestWithMutantRestoresSource(t *testing.T) {
 		t.Fatal("escaping mutant path accepted")
 	}
 }
+
+func TestSameOutcome(t *testing.T) {
+	ok := func(v string) lang.FuzzOutcome { return lang.FuzzOutcome{OK: true, Value: []byte(v)} }
+	thr := func(n, m string) lang.FuzzOutcome {
+		return lang.FuzzOutcome{Error: &lang.FuzzError{Name: n, Message: m}}
+	}
+	for _, tc := range []struct {
+		a, b lang.FuzzOutcome
+		same bool
+	}{
+		{ok("90"), ok("90"), true},
+		{ok("90"), ok(" 90\n"), true},
+		{ok("90"), ok("100"), false},
+		{ok(`{"$litmus":"NaN"}`), ok(`{"$litmus":"NaN"}`), true},
+		{ok("1"), thr("TypeError", "x"), false},
+		{thr("RangeError", "bad"), thr("RangeError", "bad"), true},
+		{thr("RangeError", "bad"), thr("RangeError", "worse"), false},
+	} {
+		if got := sameOutcome(tc.a, tc.b); got != tc.same {
+			t.Errorf("sameOutcome(%+v, %+v) = %v", tc.a, tc.b, got)
+		}
+	}
+	if d := describe(ok(`{"$litmus":"NaN"}`)); d != "returns NaN" {
+		t.Errorf("describe = %q", d)
+	}
+}
