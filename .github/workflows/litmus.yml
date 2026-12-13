@@ -12,7 +12,7 @@
 #         contents: read
 #         pull-requests: write
 #       secrets:
-#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: enables the Skeptic
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: enables llmreview and the Skeptic
 #
 # Litmus posts one review (event COMMENT, never approve/request changes) with
 # an evidence summary card and inline comments on the PR diff, and uploads

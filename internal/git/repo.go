@@ -107,3 +107,19 @@ func splitLines(b []byte) []string {
 	}
 	return out
 }
+
+// Blame returns `git blame` for lines [start, end] of path (relative to
+// repoDir) as of rev; an empty rev blames the working tree. Output is one
+// line per source line: short sha, author, date, line number and text.
+func Blame(ctx context.Context, repoDir, rev, path string, start, end int) (string, error) {
+	args := []string{"blame", "--date=short", "-L", fmt.Sprintf("%d,%d", start, end)}
+	if rev != "" {
+		args = append(args, rev)
+	}
+	args = append(args, "--", path)
+	out, err := run(ctx, repoDir, args...)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
