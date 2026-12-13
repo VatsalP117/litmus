@@ -1,0 +1,7 @@
+{
+  "name": "clean-auth-route",
+  "description": "Clean PR (precision). The fixed version of missing-auth: the new refund route calls requireAuth(req) like its 5 sibling routes, so the invariants miner has nothing to report. Litmus must post zero comments.",
+  "tags": ["clean", "invariants"],
+  "pr_files": ["src/routes/refund.ts"],
+  "expect": { "kept": [] }
+}

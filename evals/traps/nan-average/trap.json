@@ -1,0 +1,12 @@
+{
+  "name": "nan-average",
+  "description": "Bug PR (recall). A 'simplification' drops average()'s empty-list guard, so average([]) is now 0/0 = NaN where base returned 0. difffuzz must report it as a PROVEN invalid result (NaN) with the minimal counterexample average([]). maximum() is rewritten with reduce without a behavior change and must not be reported.",
+  "tags": ["bug", "difffuzz"],
+  "base": "base",
+  "pr": "pr",
+  "expect": {
+    "kept": [
+      { "file": "src/stats.ts", "line": 3, "analyzer": "difffuzz", "grade": "PROVEN", "kind": "invalid", "counterexample": "average([])" }
+    ]
+  }
+}

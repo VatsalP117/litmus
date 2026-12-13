@@ -1,0 +1,6 @@
+{
+  "name": "clean-tested-discount-trap",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

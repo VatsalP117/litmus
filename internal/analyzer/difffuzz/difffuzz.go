@@ -393,8 +393,8 @@ func (s *session) finding(t target, kind string, total, regressed int, first lan
 		idKey = kind + ":" + h.Error.Name
 	default:
 		sev = core.SeverityMedium
-		title = fmt.Sprintf("`%s` returns %s on head; base returns a valid value", truncate(h.Display, 80), string(h.Value))
-		what = "returns `" + string(h.Value) + "`"
+		title = fmt.Sprintf("`%s` returns %s on head; base returns a valid value", truncate(h.Display, 80), DisplayValue(h.Value))
+		what = "returns `" + DisplayValue(h.Value) + "`"
 	}
 	body := fmt.Sprintf("Differential fuzzing ran %s on %d inputs against both base and head: %d input(s) that base handles regress on head. "+
 		"Minimal counterexample: `%s` — head %s; base returns `%s`.", "`"+t.sym.Name+"`", total, regressed,

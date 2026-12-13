@@ -1,0 +1,8 @@
+{
+  "name": "clean-docs-only",
+  "description": "Clean PR (precision). The PR only documents the API in README.md. No analyzer has anything to check and Litmus must post zero comments.",
+  "tags": ["clean"],
+  "base": "base",
+  "pr": "pr",
+  "expect": { "kept": [] }
+}

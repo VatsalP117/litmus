@@ -199,3 +199,25 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 | **Phase 3** | Env-scrubbed sandbox runner (`Setpgid`), TS AST mutator on changed lines, `mutation` analyzer (bounded 2-worker pool + verified missing-test generator), `difffuzz` analyzer (`base` vs `head` edge-case fuzzer). | Synthetic trap PR with weak tests triggers a `GradeProven` surviving-mutant finding with a verified killing test; trap PR with an edge-case crash triggers a `GradeProven` shrunk counterexample. |
 | **Phase 4** | Offline Eval Harness (`litmus eval`), full synthetic trap suite (including clean PRs requiring 0 comments) + real historical TS PR replay scorecard (Recall, Precision, Avg Cost, Latency). | `litmus eval` runs end-to-end and outputs a reproducible JSON + Markdown scorecard. |
 | **Phase 5** | `aislop` analyzer, `@litmus fix` GitHub comment handler, polish & README benchmark report. | End-to-end verification on real PRs + updated eval scorecard. |
+
+*(Amended in Phase 4)* Eval harness contract (`internal/evalcase`, `internal/eval`, `litmus eval`):
+- **Cases.** A case is a directory with a `trap.json` (unknown fields rejected), in one of three layouts:
+  - `pr_files`: the case directory is the base commit plus these files.
+  - overlay: `base/` + `pr/` + `open-prs/<name>/`.
+  - replay: `source.repo` at pinned 40-hex `base`/`head` SHAs.
+  - Every case is materialized as a fresh git repo, with branch `main` = base, branch `pr` = head (checked out), and one branch per open PR. Synthetic commits use a fixed identity and date, so their SHAs are stable.
+  - Replay sources are bare-cloned once into a cache. `--offline` never fetches, and an unavailable replay is `skipped`, not failed. Each case is reviewed with `review.Run` (`--merge-base`, `main`…`pr`) and a per-case trace.
+- **Replay ground truth.** It is listed explicitly, or derived from `source.fix`, SZZ-style. The fix commit's deleted or rewritten lines in non-test files the PR touched are blamed at `fix^`. Lines last written by `head` become expected ranges, numbered as at `head` and merged when closer than 3 lines.
+- **Replay tools.** `source.tools` lists exact-version npm packages, such as the project's test runner. They are installed into the cache with `npm install --ignore-scripts` and symlinked as the reviewed dir's `node_modules`. The install runs through the sandbox runner with the default allowlist plus proxy, CA and npm-config variables only, never API keys or tokens.
+- **Scoring.**
+  - A kept finding matches an expectation when it is in the same file, its lines are within `tolerance` (default 3) of the expected range, and its analyzer and grade match when the expectation names them.
+  - Each expectation is satisfied by at most one finding, the nearest. A finding is correct if it matches any expectation.
+  - Recall = matched expectations ÷ expectations. Precision = correct findings ÷ kept findings. Cases with no expectations are "clean" and must receive zero comments.
+  - Findings in `dropped_by_skeptic` files count as false positives. A case that errors keeps its expectations as misses.
+- **Scorecard.** `scorecard.json` (schema `litmus.eval/v1`) and `scorecard.md` hold:
+  - summaries for `synthetic`, `replay` and `all`;
+  - per-analyzer and per-case results, listing each miss and false positive;
+  - average cost, and average, p50 and p95 latency (review wall time).
+  - Cases are ordered synthetic first, then by name. Temp paths are scrubbed from messages.
+  - A `fingerprint` (SHA-256 over every field except cost, latency and trace paths) identifies a result. With the LLM off, two runs of the same suite produce the same fingerprint, which the Phase 4 oracle test checks.
+  - `--strict` exits 1 if any synthetic bug is missed, any clean synthetic case gets a comment, or any case errors.

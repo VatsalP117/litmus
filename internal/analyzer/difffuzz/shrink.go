@@ -204,6 +204,24 @@ func IsInvalid(raw json.RawMessage) bool {
 	return false
 }
 
+// DisplayValue renders a tagged-JSON value for humans: invalid results as
+// the JS value they stand for (NaN, undefined, Invalid Date), anything else
+// as its JSON.
+func DisplayValue(raw json.RawMessage) string {
+	var m map[string]any
+	if json.Unmarshal(raw, &m) == nil && isTag(m) {
+		switch m["$litmus"] {
+		case "NaN", "undefined", "Infinity", "-Infinity", "-0":
+			return m["$litmus"].(string)
+		case "date":
+			if m["iso"] == "invalid" {
+				return "Invalid Date"
+			}
+		}
+	}
+	return string(raw)
+}
+
 // encode marshals canonically (sorted keys, no HTML escaping).
 func encode(v any) json.RawMessage {
 	var b bytes.Buffer

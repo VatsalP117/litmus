@@ -1,0 +1,740 @@
+{
+  "schema": "litmus.eval/v1",
+  "litmus_version": "0.4.0-dev",
+  "suite": "evals",
+  "settings": {
+    "llm": "off",
+    "tolerance_lines": 3,
+    "offline": false
+  },
+  "fingerprint": "f93783dc1faff8e5",
+  "summary": {
+    "all": {
+      "cases": 14,
+      "scored": 14,
+      "skipped": 0,
+      "errors": 0,
+      "expected": 7,
+      "caught": 5,
+      "missed": 2,
+      "findings": 8,
+      "correct": 5,
+      "false_positives": 3,
+      "recall": 0.7142857142857143,
+      "precision": 0.625,
+      "clean_cases": 8,
+      "clean_silent": 7,
+      "total_cost_usd": 0,
+      "avg_cost_usd": 0,
+      "avg_latency_ms": 10046,
+      "p50_latency_ms": 3381,
+      "p95_latency_ms": 57578
+    },
+    "replay": {
+      "cases": 5,
+      "scored": 5,
+      "skipped": 0,
+      "errors": 0,
+      "expected": 2,
+      "caught": 0,
+      "missed": 2,
+      "findings": 2,
+      "correct": 0,
+      "false_positives": 2,
+      "recall": 0,
+      "precision": 0,
+      "clean_cases": 4,
+      "clean_silent": 3,
+      "total_cost_usd": 0,
+      "avg_cost_usd": 0,
+      "avg_latency_ms": 22966,
+      "p50_latency_ms": 11648,
+      "p95_latency_ms": 57578
+    },
+    "synthetic": {
+      "cases": 9,
+      "scored": 9,
+      "skipped": 0,
+      "errors": 0,
+      "expected": 5,
+      "caught": 5,
+      "missed": 0,
+      "findings": 6,
+      "correct": 5,
+      "false_positives": 1,
+      "recall": 1,
+      "precision": 0.8333333333333334,
+      "clean_cases": 4,
+      "clean_silent": 4,
+      "total_cost_usd": 0,
+      "avg_cost_usd": 0,
+      "avg_latency_ms": 2868,
+      "p50_latency_ms": 2258,
+      "p95_latency_ms": 10104
+    }
+  },
+  "by_analyzer": [
+    {
+      "analyzer": "(any)",
+      "expected": 2,
+      "caught": 0,
+      "findings": 0,
+      "correct": 0,
+      "recall": 0,
+      "precision": null
+    },
+    {
+      "analyzer": "difffuzz",
+      "expected": 2,
+      "caught": 2,
+      "findings": 2,
+      "correct": 2,
+      "recall": 1,
+      "precision": 1
+    },
+    {
+      "analyzer": "invariants",
+      "expected": 1,
+      "caught": 1,
+      "findings": 2,
+      "correct": 1,
+      "recall": 1,
+      "precision": 0.5
+    },
+    {
+      "analyzer": "mutation",
+      "expected": 1,
+      "caught": 1,
+      "findings": 3,
+      "correct": 1,
+      "recall": 1,
+      "precision": 0.3333333333333333
+    },
+    {
+      "analyzer": "openpr",
+      "expected": 1,
+      "caught": 1,
+      "findings": 1,
+      "correct": 1,
+      "recall": 1,
+      "precision": 1
+    }
+  ],
+  "cases": [
+    {
+      "name": "clean-auth-route",
+      "kind": "synthetic",
+      "layout": "files",
+      "description": "Clean PR (precision). The fixed version of missing-auth: the new refund route calls requireAuth(req) like its 5 sibling routes, so the invariants miner has nothing to report. Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "invariants"
+      ],
+      "clean": true,
+      "status": "ok",
+      "base_sha": "de0a915e11db774b812166696d6115574898dcdc",
+      "head_sha": "700937d9aa905628efc647a8adc2a6621768ae0c",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 488,
+      "trace_path": "traces/clean-auth-route.json"
+    },
+    {
+      "name": "clean-docs-only",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Clean PR (precision). The PR only documents the API in README.md. No analyzer has anything to check and Litmus must post zero comments.",
+      "tags": [
+        "clean"
+      ],
+      "clean": true,
+      "status": "ok",
+      "base_sha": "13d6f67388f1022d25bf8a062122ed986537ecb3",
+      "head_sha": "d74bc98a2fed730bcc10d748f68a21f1fa57f7f3",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 453,
+      "trace_path": "traces/clean-docs-only.json"
+    },
+    {
+      "name": "clean-refactor",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Clean PR (precision). A behavior-preserving refactor: initials() moves from a loop to split/filter/map/join and sortName() to destructuring with a template string. Existing tests cover empty words and both sortName branches, so every mutant of the changed lines is killed, and base and head agree on every fuzz input. Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "refactor",
+        "mutation",
+        "difffuzz"
+      ],
+      "clean": true,
+      "status": "ok",
+      "base_sha": "140a485e43a6e8e220371e500bf2cc2a5cf82d41",
+      "head_sha": "8333c98ffdbdac030e804787ffd00653cf955887",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 3942,
+      "trace_path": "traces/clean-refactor.json"
+    },
+    {
+      "name": "clean-tested-discount",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Clean PR (precision). The same $100 bulk discount as weak-tests, but the new tests pin both sides of the boundary ($99.99, $100) and the order of discount and coupon, so every mutant of the changed lines is killed. The new branch also changes totals of $100+ on purpose, which difffuzz must not report. Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "mutation",
+        "difffuzz"
+      ],
+      "clean": true,
+      "status": "ok",
+      "base_sha": "edd6aab37cb1fa722d0b1cce5bf5f67406914e48",
+      "head_sha": "fb3615c62b97a759ecdeb9611f11bde4ea115815",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 2574,
+      "trace_path": "traces/clean-tested-discount.json"
+    },
+    {
+      "name": "edge-crash",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Phase 3 difffuzz oracle. Branch main = base/; branch pr = base/ + pr/. The PR rewrites sparkline() to draw value+1 blocks with String.prototype.repeat, which throws RangeError for values \u003c= -2 that base clamped to the lowest bar. The first failing seed is a long array of boundary numbers; it must shrink to the minimal [-2]. mean() is refactored without a behavior change and must not be reported.",
+      "clean": false,
+      "status": "ok",
+      "base_sha": "9405e07ed20c1ed2edad6c4399e5db54d154a249",
+      "head_sha": "03a89257209b73fea004aefa939574fecc5c9e69",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 1,
+        "correct": 1,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/chart.ts",
+          "line": 5,
+          "analyzer": "difffuzz",
+          "grade": "PROVEN",
+          "counterexample": "sparkline([-2])",
+          "error": "RangeError",
+          "matched": true,
+          "finding_id": "difffuzz:src/chart.ts:sparkline:crash:RangeError"
+        }
+      ],
+      "findings": [
+        {
+          "id": "difffuzz:src/chart.ts:sparkline:crash:RangeError",
+          "analyzer": "difffuzz",
+          "grade": "PROVEN",
+          "severity": "high",
+          "file": "src/chart.ts",
+          "start_line": 5,
+          "end_line": 5,
+          "title": "`sparkline([-2])` throws RangeError on head; base returns a value",
+          "confidence": 1,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 10104,
+      "trace_path": "traces/edge-crash.json"
+    },
+    {
+      "name": "missing-auth",
+      "kind": "synthetic",
+      "layout": "files",
+      "description": "Phase 1 oracle. The PR adds pr_files on top of a base commit containing every other file.",
+      "clean": false,
+      "status": "ok",
+      "base_sha": "de0a915e11db774b812166696d6115574898dcdc",
+      "head_sha": "b42657ae907d98f885b2607431d67535ab16f660",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 2,
+        "correct": 1,
+        "false_positives": 1
+      },
+      "expected": [
+        {
+          "file": "src/routes/refund.ts",
+          "analyzer": "invariants",
+          "grade": "OBSERVED",
+          "matched": true,
+          "finding_id": "invariants:src/routes/refund.ts:handleRefund:guard:requireAuth"
+        }
+      ],
+      "findings": [
+        {
+          "id": "invariants:src/routes/health.ts:handleHealth:guard:requireAuth",
+          "analyzer": "invariants",
+          "grade": "OBSERVED",
+          "severity": "high",
+          "file": "src/routes/health.ts",
+          "start_line": 4,
+          "end_line": 6,
+          "title": "handleHealth does not call requireAuth() unlike 5/5 sibling functions",
+          "confidence": 1,
+          "unverified": true,
+          "correct": false,
+          "reason": "the Skeptic should have dropped this (intentional exception)"
+        },
+        {
+          "id": "invariants:src/routes/refund.ts:handleRefund:guard:requireAuth",
+          "analyzer": "invariants",
+          "grade": "OBSERVED",
+          "severity": "high",
+          "file": "src/routes/refund.ts",
+          "start_line": 4,
+          "end_line": 8,
+          "title": "handleRefund does not call requireAuth() unlike 5/5 sibling functions",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 2,
+      "cost_usd": 0,
+      "latency_ms": 386,
+      "trace_path": "traces/missing-auth.json"
+    },
+    {
+      "name": "nan-average",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Bug PR (recall). A 'simplification' drops average()'s empty-list guard, so average([]) is now 0/0 = NaN where base returned 0. difffuzz must report it as a PROVEN invalid result (NaN) with the minimal counterexample average([]). maximum() is rewritten with reduce without a behavior change and must not be reported.",
+      "tags": [
+        "bug",
+        "difffuzz"
+      ],
+      "clean": false,
+      "status": "ok",
+      "base_sha": "f4cf7c3068b540cc147885c420b3aaa52526b9ad",
+      "head_sha": "ac85cd61f58451c02634bdb5cc50a860a58e5000",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 1,
+        "correct": 1,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/stats.ts",
+          "line": 3,
+          "analyzer": "difffuzz",
+          "grade": "PROVEN",
+          "kind": "invalid",
+          "counterexample": "average([])",
+          "matched": true,
+          "finding_id": "difffuzz:src/stats.ts:average:invalid"
+        }
+      ],
+      "findings": [
+        {
+          "id": "difffuzz:src/stats.ts:average:invalid",
+          "analyzer": "difffuzz",
+          "grade": "PROVEN",
+          "severity": "medium",
+          "file": "src/stats.ts",
+          "start_line": 3,
+          "end_line": 3,
+          "title": "`average([])` returns NaN on head; base returns a valid value",
+          "confidence": 1,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 2258,
+      "trace_path": "traces/nan-average.json"
+    },
+    {
+      "name": "openpr-collision",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Phase 2 oracle. Branch main = base/. Branch pr = base/ + pr/ (the change under review). Each open-prs/\u003cname\u003e/ overlay on base/ is a branch standing in for another open PR.",
+      "clean": false,
+      "status": "ok",
+      "base_sha": "62086a47f35c0405a4cca1ef6a88bd7d3f61b051",
+      "head_sha": "ace3b268a71e982b15cddecbb6b0f5568d8a250a",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 1,
+        "correct": 1,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/money.ts",
+          "line": 6,
+          "analyzer": "openpr",
+          "grade": "PROVEN",
+          "collides_with": "invoice-export",
+          "matched": true,
+          "finding_id": "openpr:invoice-export:src/invoice.ts:2554"
+        }
+      ],
+      "findings": [
+        {
+          "id": "openpr:invoice-export:src/invoice.ts:2554",
+          "analyzer": "openpr",
+          "grade": "PROVEN",
+          "severity": "high",
+          "file": "src/money.ts",
+          "start_line": 6,
+          "end_line": 6,
+          "title": "Clean merge with open PR invoice-export fails typecheck",
+          "confidence": 1,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 3381,
+      "trace_path": "traces/openpr-collision.json"
+    },
+    {
+      "name": "weak-tests",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Phase 3 mutation oracle. Branch main = base/; branch pr = base/ + pr/. The PR adds a `total \u003e= 100` bulk discount whose new test only checks a $250 order, so the `\u003e=` -\u003e `\u003e` mutant survives.",
+      "clean": false,
+      "status": "ok",
+      "base_sha": "d4d32e5ac53cb99682eaae96800dc387c980a556",
+      "head_sha": "767dbb78c9adb3e39a7058c87d7e9b08d6072c62",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 1,
+        "correct": 1,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/pricing.ts",
+          "line": 10,
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "kind": "flip_comparison",
+          "matched": true,
+          "finding_id": "mutation:src/pricing.ts:10:flip_comparison:e7957306"
+        }
+      ],
+      "findings": [
+        {
+          "id": "mutation:src/pricing.ts:10:flip_comparison:e7957306",
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "severity": "medium",
+          "file": "src/pricing.ts",
+          "start_line": 10,
+          "end_line": 10,
+          "title": "Tests still pass when `\u003e=` → `\u003e` on line 10",
+          "confidence": 1,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 2229,
+      "trace_path": "traces/weak-tests.json"
+    },
+    {
+      "name": "es-toolkit-isjsonvalue-nan",
+      "kind": "replay",
+      "layout": "replay",
+      "description": "Real clean PR (precision). toss/es-toolkit PR #2241 makes isJSONValue return false for NaN and Infinity. The predicate's answer changes on purpose for those inputs; Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "es-toolkit"
+      ],
+      "clean": true,
+      "status": "ok",
+      "source": {
+        "repo": "https://github.com/toss/es-toolkit",
+        "pr": 2241,
+        "base": "4840338762ed6b23220b72315243822ddb8bb01e",
+        "head": "22ca90747a6616d053aa34c2c8dd0ee8ed6e1128",
+        "tools": [
+          "vitest@2.1.9"
+        ]
+      },
+      "base_sha": "4840338762ed6b23220b72315243822ddb8bb01e",
+      "head_sha": "22ca90747a6616d053aa34c2c8dd0ee8ed6e1128",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 6863,
+      "trace_path": "traces/es-toolkit-isjsonvalue-nan.json"
+    },
+    {
+      "name": "es-toolkit-maxby-leading-nan",
+      "kind": "replay",
+      "layout": "replay",
+      "description": "Real regression (recall). toss/es-toolkit PR #1176 added an empty-array guard to maxBy/minBy but also seeded the running extreme with the first element and started the loop at index 1, so maxBy([NaN, 1, 3], x =\u003e x) returns NaN instead of 3. Fixed much later by 2cee9b65 ('restore leading-NaN handling regressed in #1176'). Ground truth is derived from that fix: the lines it rewrote that the PR had written. The behavior change is a different value (not a crash or NaN from a valid input), so this is a known hard case for difffuzz.",
+      "tags": [
+        "bug",
+        "regression",
+        "es-toolkit"
+      ],
+      "clean": false,
+      "status": "ok",
+      "source": {
+        "repo": "https://github.com/toss/es-toolkit",
+        "pr": 1176,
+        "base": "b97684bff79ae06d9c5319915fe85d656673e3c3",
+        "head": "6a22f4dd3cfba99016a6ef7c98cf1da39c35b4e4",
+        "fix": "2cee9b658447cde311d498f78abe83687b9b9b19",
+        "tools": [
+          "vitest@2.1.9"
+        ]
+      },
+      "base_sha": "b97684bff79ae06d9c5319915fe85d656673e3c3",
+      "head_sha": "6a22f4dd3cfba99016a6ef7c98cf1da39c35b4e4",
+      "score": {
+        "expected": 2,
+        "caught": 0,
+        "missed": 2,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/array/maxBy.ts",
+          "line": 73,
+          "end_line": 73,
+          "note": "introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447",
+          "matched": false
+        },
+        {
+          "file": "src/array/minBy.ts",
+          "line": 73,
+          "end_line": 73,
+          "note": "introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447",
+          "matched": false
+        }
+      ],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "notes": [
+        "expect src/array/maxBy.ts:73-73 (introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447)",
+        "expect src/array/minBy.ts:73-73 (introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447)"
+      ],
+      "cost_usd": 0,
+      "latency_ms": 57578,
+      "trace_path": "traces/es-toolkit-maxby-leading-nan.json"
+    },
+    {
+      "name": "es-toolkit-pullat-negative",
+      "kind": "replay",
+      "layout": "replay",
+      "description": "Real clean PR (precision). toss/es-toolkit PR #1613 fixes pullAt removing the wrong elements for negative indices (a one-line change). The intended behavior change must not be reported; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "es-toolkit"
+      ],
+      "clean": true,
+      "status": "ok",
+      "source": {
+        "repo": "https://github.com/toss/es-toolkit",
+        "pr": 1613,
+        "base": "658bc937f9678f3d0a7741512bae82431f38a8e4",
+        "head": "6d18625796a93b1df527775c9631f92c48162bf3",
+        "tools": [
+          "vitest@2.1.9"
+        ]
+      },
+      "base_sha": "658bc937f9678f3d0a7741512bae82431f38a8e4",
+      "head_sha": "6d18625796a93b1df527775c9631f92c48162bf3",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 11648,
+      "trace_path": "traces/es-toolkit-pullat-negative.json"
+    },
+    {
+      "name": "es-toolkit-round-decimals",
+      "kind": "replay",
+      "layout": "replay",
+      "description": "Real clean PR (precision). toss/es-toolkit PR #2248 rewrites round() to round decimals as they are written (e.g. 1.005 to 2 places is 1.01), a 26-line numeric change. Results differ from base on purpose and no later commit fixes these lines (as of 2026-12-13), so any comment counts as a false positive.",
+      "tags": [
+        "clean",
+        "es-toolkit"
+      ],
+      "clean": true,
+      "status": "ok",
+      "source": {
+        "repo": "https://github.com/toss/es-toolkit",
+        "pr": 2248,
+        "base": "c6e9b7c5f44d6584a15b693169772e709b123bfa",
+        "head": "3fa33c95a942b9837f8940487a4ce0055015b09b",
+        "tools": [
+          "vitest@2.1.9"
+        ]
+      },
+      "base_sha": "c6e9b7c5f44d6584a15b693169772e709b123bfa",
+      "head_sha": "3fa33c95a942b9837f8940487a4ce0055015b09b",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 2,
+        "correct": 0,
+        "false_positives": 2
+      },
+      "expected": [],
+      "findings": [
+        {
+          "id": "mutation:src/math/round.ts:26:delete_guard:5b80d118",
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "severity": "high",
+          "file": "src/math/round.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "title": "Tests still pass when remove guard `if (precision \u003c= 0) …` on line 26",
+          "confidence": 1,
+          "correct": false,
+          "reason": "clean case: no finding expected"
+        },
+        {
+          "id": "mutation:src/math/round.ts:31:flip_comparison:e7957306",
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "severity": "medium",
+          "file": "src/math/round.ts",
+          "start_line": 31,
+          "end_line": 31,
+          "title": "Tests still pass when `\u003e=` → `\u003e` on line 31",
+          "confidence": 1,
+          "correct": false,
+          "reason": "clean case: no finding expected"
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 32740,
+      "trace_path": "traces/es-toolkit-round-decimals.json"
+    },
+    {
+      "name": "es-toolkit-unzipwith-empty",
+      "kind": "replay",
+      "layout": "replay",
+      "description": "Real clean PR (precision). toss/es-toolkit PR #1816 makes unzipWith([]) return [] instead of throwing. Head now succeeds where base threw, which is a fix, not a regression; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "es-toolkit"
+      ],
+      "clean": true,
+      "status": "ok",
+      "source": {
+        "repo": "https://github.com/toss/es-toolkit",
+        "pr": 1816,
+        "base": "58ecef5dbff23b71c4e2ba41725a11b96d8e62b7",
+        "head": "e77ab9a65f89f307a94390afb23d02134986bbb2",
+        "tools": [
+          "vitest@2.1.9"
+        ]
+      },
+      "base_sha": "58ecef5dbff23b71c4e2ba41725a11b96d8e62b7",
+      "head_sha": "e77ab9a65f89f307a94390afb23d02134986bbb2",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 6001,
+      "trace_path": "traces/es-toolkit-unzipwith-empty.json"
+    }
+  ]
+}

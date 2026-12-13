@@ -14,7 +14,7 @@ import (
 	"github.com/vatsalpatel/litmus/internal/review"
 )
 
-const version = "0.2.0-dev"
+const version = "0.4.0-dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -28,8 +28,7 @@ func main() {
 	case "review":
 		runReview(os.Args[2:])
 	case "eval":
-		fmt.Fprintln(os.Stderr, "litmus eval (offline benchmark suite): planned for Phase 4 — see SPEC.md")
-		os.Exit(2)
+		runEval(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("litmus %s\n", version)
 	case "help", "--help", "-h":
@@ -107,7 +106,8 @@ Usage:
                 [--no-llm] [--config FILE] [--trace FILE]
   litmus review [--pr NUMBER] [--dry-run] [--repo PATH]   Review a GitHub PR and post inline comments
                 [--github-repo owner/name] [--no-llm]
-  litmus eval   [--suite PATH]                            Run offline eval benchmark (Phase 4)
+  litmus eval   [--suite DIR] [--cases a,b] [--kind K]     Score Litmus on the trap suite and replayed
+                [--no-llm] [--offline] [--out DIR] [--strict] real PRs; writes a JSON + Markdown scorecard
   litmus version                                          Print version
 
 LLM credentials are read from the environment (ANTHROPIC_API_KEY, or
