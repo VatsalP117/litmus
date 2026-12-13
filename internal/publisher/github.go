@@ -212,9 +212,14 @@ func commentBody(f core.Finding, unverified, patch bool, fp string) string {
 		fence := fenceFor(f.Suggestion)
 		if patch {
 			fmt.Fprintf(&b, "\n%ssuggestion\n%s\n%s\n", fence, f.Suggestion, fence)
+		} else if f.SuggestionFile != "" {
+			fmt.Fprintf(&b, "\n**Suggested file** `%s`\n\n%s\n%s\n%s\n", f.SuggestionFile, fence, f.Suggestion, fence)
 		} else {
 			fmt.Fprintf(&b, "\n**Suggestion**\n\n%s\n%s\n%s\n", fence, f.Suggestion, fence)
 		}
+	}
+	if f.Suggestion != "" || f.Grade == core.GradeProven {
+		b.WriteString("\n<sub>Reply `@litmus fix` to get a verified patch.</sub>\n")
 	}
 	fmt.Fprintf(&b, "\n<!-- litmus:finding %s -->", fp)
 	return b.String()
@@ -251,6 +256,15 @@ func Fingerprint(f core.Finding) string {
 }
 
 var fingerprintRE = regexp.MustCompile(`<!-- litmus:finding ([0-9a-f]{16}) -->`)
+
+// FingerprintsIn returns the finding fingerprints embedded in a comment body.
+func FingerprintsIn(body string) []string {
+	var out []string
+	for _, m := range fingerprintRE.FindAllStringSubmatch(body, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
 
 func summaryMarker(commit string) string { return "<!-- litmus:summary " + commit + " -->" }
 

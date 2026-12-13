@@ -321,3 +321,19 @@ func TestCachePath(t *testing.T) {
 		t.Skip("git not installed")
 	}
 }
+
+func TestFixtureModules(t *testing.T) {
+	for in, want := range map[string]string{
+		"_node_modules/fake-http/index.d.ts": "node_modules/fake-http/index.d.ts",
+		"pkg/_node_modules/x/package.json":   "pkg/node_modules/x/package.json",
+		"src/my_node_modules_helper.ts":      "src/my_node_modules_helper.ts",
+		"src/a.ts":                           "src/a.ts",
+	} {
+		if got := fixtureModules(in); got != want {
+			t.Errorf("fixtureModules(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if !hasSegment("a/node_modules/b", "node_modules") || hasSegment("a/_node_modules/b", "node_modules") {
+		t.Error("hasSegment must match whole path segments only")
+	}
+}

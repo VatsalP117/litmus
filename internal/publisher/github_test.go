@@ -175,3 +175,22 @@ func TestPublishDryRun(t *testing.T) {
 		t.Fatalf("dry run output: %v\n%s", err, out.String())
 	}
 }
+
+func TestSuggestedFileAndFixHint(t *testing.T) {
+	f := core.Finding{ID: "mutation:x", Analyzer: "mutation", Grade: core.GradeProven, Severity: core.SeverityMedium,
+		File: "src/a.ts", StartLine: 1, EndLine: 1, Title: "t", Body: "b",
+		Suggestion: "test('x', () => {});", SuggestionFile: "test/litmus-kill-1.test.ts"}
+	body := commentBody(f, false, false, Fingerprint(f))
+	for _, want := range []string{"**Suggested file** `test/litmus-kill-1.test.ts`", "Reply `@litmus fix`"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %q:\n%s", want, body)
+		}
+	}
+	if got := FingerprintsIn(body); len(got) != 1 || got[0] != Fingerprint(f) {
+		t.Errorf("FingerprintsIn = %q", got)
+	}
+	obs := core.Finding{ID: "inv", Grade: core.GradeObserved, Title: "t"}
+	if strings.Contains(commentBody(obs, false, false, Fingerprint(obs)), "@litmus fix") {
+		t.Error("OBSERVED findings without a patch should not advertise @litmus fix")
+	}
+}

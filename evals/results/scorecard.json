@@ -1,34 +1,34 @@
 {
   "schema": "litmus.eval/v1",
-  "litmus_version": "0.4.0-dev",
+  "litmus_version": "0.5.0-dev",
   "suite": "evals",
   "settings": {
     "llm": "off",
     "tolerance_lines": 3,
     "offline": false
   },
-  "fingerprint": "f93783dc1faff8e5",
+  "fingerprint": "b3da7f4ade43adfa",
   "summary": {
     "all": {
-      "cases": 14,
-      "scored": 14,
+      "cases": 17,
+      "scored": 17,
       "skipped": 0,
       "errors": 0,
-      "expected": 7,
-      "caught": 5,
+      "expected": 14,
+      "caught": 12,
       "missed": 2,
-      "findings": 8,
-      "correct": 5,
-      "false_positives": 3,
-      "recall": 0.7142857142857143,
-      "precision": 0.625,
-      "clean_cases": 8,
-      "clean_silent": 7,
+      "findings": 13,
+      "correct": 12,
+      "false_positives": 1,
+      "recall": 0.8571428571428571,
+      "precision": 0.9230769230769231,
+      "clean_cases": 9,
+      "clean_silent": 9,
       "total_cost_usd": 0,
       "avg_cost_usd": 0,
-      "avg_latency_ms": 10046,
-      "p50_latency_ms": 3381,
-      "p95_latency_ms": 57578
+      "avg_latency_ms": 8658,
+      "p50_latency_ms": 3372,
+      "p95_latency_ms": 57651
     },
     "replay": {
       "cases": 5,
@@ -38,39 +38,39 @@
       "expected": 2,
       "caught": 0,
       "missed": 2,
-      "findings": 2,
+      "findings": 0,
       "correct": 0,
-      "false_positives": 2,
+      "false_positives": 0,
       "recall": 0,
-      "precision": 0,
-      "clean_cases": 4,
-      "clean_silent": 3,
-      "total_cost_usd": 0,
-      "avg_cost_usd": 0,
-      "avg_latency_ms": 22966,
-      "p50_latency_ms": 11648,
-      "p95_latency_ms": 57578
-    },
-    "synthetic": {
-      "cases": 9,
-      "scored": 9,
-      "skipped": 0,
-      "errors": 0,
-      "expected": 5,
-      "caught": 5,
-      "missed": 0,
-      "findings": 6,
-      "correct": 5,
-      "false_positives": 1,
-      "recall": 1,
-      "precision": 0.8333333333333334,
+      "precision": null,
       "clean_cases": 4,
       "clean_silent": 4,
       "total_cost_usd": 0,
       "avg_cost_usd": 0,
-      "avg_latency_ms": 2868,
-      "p50_latency_ms": 2258,
-      "p95_latency_ms": 10104
+      "avg_latency_ms": 23580,
+      "p50_latency_ms": 12321,
+      "p95_latency_ms": 57651
+    },
+    "synthetic": {
+      "cases": 12,
+      "scored": 12,
+      "skipped": 0,
+      "errors": 0,
+      "expected": 12,
+      "caught": 12,
+      "missed": 0,
+      "findings": 13,
+      "correct": 12,
+      "false_positives": 1,
+      "recall": 1,
+      "precision": 0.9230769230769231,
+      "clean_cases": 5,
+      "clean_silent": 5,
+      "total_cost_usd": 0,
+      "avg_cost_usd": 0,
+      "avg_latency_ms": 2440,
+      "p50_latency_ms": 1307,
+      "p95_latency_ms": 9547
     }
   },
   "by_analyzer": [
@@ -82,6 +82,15 @@
       "correct": 0,
       "recall": 0,
       "precision": null
+    },
+    {
+      "analyzer": "aislop",
+      "expected": 7,
+      "caught": 7,
+      "findings": 7,
+      "correct": 7,
+      "recall": 1,
+      "precision": 1
     },
     {
       "analyzer": "difffuzz",
@@ -105,10 +114,10 @@
       "analyzer": "mutation",
       "expected": 1,
       "caught": 1,
-      "findings": 3,
+      "findings": 1,
       "correct": 1,
       "recall": 1,
-      "precision": 0.3333333333333333
+      "precision": 1
     },
     {
       "analyzer": "openpr",
@@ -121,6 +130,123 @@
     }
   ],
   "cases": [
+    {
+      "name": "ai-slop-client",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Phase 5 aislop oracle (AI slop). A new posts API module passes an option the installed fake-http types do not declare (`timout`, a typo of `timeout`), calls an invented `client.getJson` hidden behind @ts-ignore, re-implements the existing slugify() from src/lib/strings.ts as toSlug(), and turns every failure into `null`. The library ships with the case as _node_modules/fake-http (types only).",
+      "tags": [
+        "aislop",
+        "types"
+      ],
+      "clean": false,
+      "status": "ok",
+      "base_sha": "0d2ee2eec0709cb9d712c20935df701a397286b1",
+      "head_sha": "840f37e6e3de3852723497e41c481922ae3e4f42",
+      "score": {
+        "expected": 4,
+        "caught": 4,
+        "missed": 0,
+        "findings": 4,
+        "correct": 4,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/api/posts.ts",
+          "line": 3,
+          "analyzer": "aislop",
+          "grade": "PROVEN",
+          "kind": "unknown_api",
+          "matched": true,
+          "finding_id": "aislop:unknown_api:src/api/posts.ts:timout@3"
+        },
+        {
+          "file": "src/api/posts.ts",
+          "line": 11,
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "kind": "reinvented_utility",
+          "matched": true,
+          "finding_id": "aislop:reinvented_utility:src/api/posts.ts:toSlug"
+        },
+        {
+          "file": "src/api/posts.ts",
+          "line": 19,
+          "analyzer": "aislop",
+          "grade": "PROVEN",
+          "kind": "unknown_api",
+          "matched": true,
+          "finding_id": "aislop:unknown_api:src/api/posts.ts:getJson@19"
+        },
+        {
+          "file": "src/api/posts.ts",
+          "line": 21,
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "kind": "swallowed_error",
+          "matched": true,
+          "finding_id": "aislop:swallowed_error:src/api/posts.ts:@21"
+        }
+      ],
+      "findings": [
+        {
+          "id": "aislop:unknown_api:src/api/posts.ts:timout@3",
+          "analyzer": "aislop",
+          "grade": "PROVEN",
+          "severity": "high",
+          "file": "src/api/posts.ts",
+          "start_line": 3,
+          "end_line": 3,
+          "title": "`timout` is not declared by the installed library types",
+          "confidence": 1,
+          "correct": true
+        },
+        {
+          "id": "aislop:reinvented_utility:src/api/posts.ts:toSlug",
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "severity": "low",
+          "file": "src/api/posts.ts",
+          "start_line": 11,
+          "end_line": 14,
+          "title": "`toSlug` duplicates an existing exported utility",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        },
+        {
+          "id": "aislop:unknown_api:src/api/posts.ts:getJson@19",
+          "analyzer": "aislop",
+          "grade": "PROVEN",
+          "severity": "high",
+          "file": "src/api/posts.ts",
+          "start_line": 19,
+          "end_line": 19,
+          "title": "`getJson` is not declared by the installed library types",
+          "confidence": 1,
+          "correct": true
+        },
+        {
+          "id": "aislop:swallowed_error:src/api/posts.ts:@21",
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "severity": "medium",
+          "file": "src/api/posts.ts",
+          "start_line": 21,
+          "end_line": 23,
+          "title": "New catch handler silently discards the error",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 2,
+      "cost_usd": 0,
+      "latency_ms": 825,
+      "trace_path": "traces/ai-slop-client.json"
+    },
     {
       "name": "clean-auth-route",
       "kind": "synthetic",
@@ -147,7 +273,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 488,
+      "latency_ms": 754,
       "trace_path": "traces/clean-auth-route.json"
     },
     {
@@ -175,8 +301,37 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 453,
+      "latency_ms": 369,
       "trace_path": "traces/clean-docs-only.json"
+    },
+    {
+      "name": "clean-error-handling",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Clean PR (aislop precision). Error handling that looks like slop but is not: catches that rethrow with a cause, an isValidJSON predicate, a commented best-effort cleanup, valid fake-http options, a new helper with no existing twin. The test change strengthens assertions (assert.ok -\u003e assert.equal), renames a test, and adds an expected-error test whose catch asserts on the error. Litmus must post zero comments.",
+      "tags": [
+        "clean",
+        "aislop"
+      ],
+      "clean": true,
+      "status": "ok",
+      "base_sha": "02a3463425f12011ab0a5fdf7159bb6089a54198",
+      "head_sha": "d37b88fdb7bdf2d9930bd0a7749f832f6f2b9dd1",
+      "score": {
+        "expected": 0,
+        "caught": 0,
+        "missed": 0,
+        "findings": 0,
+        "correct": 0,
+        "false_positives": 0
+      },
+      "expected": [],
+      "findings": [],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 1307,
+      "trace_path": "traces/clean-error-handling.json"
     },
     {
       "name": "clean-refactor",
@@ -206,7 +361,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 3942,
+      "latency_ms": 3372,
       "trace_path": "traces/clean-refactor.json"
     },
     {
@@ -236,7 +391,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 2574,
+      "latency_ms": 2393,
       "trace_path": "traces/clean-tested-discount.json"
     },
     {
@@ -285,7 +440,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 10104,
+      "latency_ms": 9547,
       "trace_path": "traces/edge-crash.json"
     },
     {
@@ -346,7 +501,7 @@
       "skeptic_dropped": 0,
       "unverified": 2,
       "cost_usd": 0,
-      "latency_ms": 386,
+      "latency_ms": 789,
       "trace_path": "traces/missing-auth.json"
     },
     {
@@ -399,7 +554,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 2258,
+      "latency_ms": 2260,
       "trace_path": "traces/nan-average.json"
     },
     {
@@ -447,8 +602,105 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 3381,
+      "latency_ms": 3388,
       "trace_path": "traces/openpr-collision.json"
+    },
+    {
+      "name": "test-gaming",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "Phase 5 aislop oracle (test gaming). A test-only 'fix flaky tests' PR: exact assert.equal checks become assert.ok, the 50%-cap test is skipped, and the formatting assertions are wrapped in a try/catch that only logs. Each change makes the suite pass whatever the code does.",
+      "tags": [
+        "aislop",
+        "tests"
+      ],
+      "clean": false,
+      "status": "ok",
+      "base_sha": "3f69e763465b467eafcc1d57a9e09748c9ed64eb",
+      "head_sha": "b224cc83a70c2002e429e3a41a80b21912d7733f",
+      "score": {
+        "expected": 3,
+        "caught": 3,
+        "missed": 0,
+        "findings": 3,
+        "correct": 3,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "test/money.test.ts",
+          "line": 5,
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "kind": "assertion_weakened",
+          "matched": true,
+          "finding_id": "aislop:assertion_weakened:test/money.test.ts:applies a percentage coupon"
+        },
+        {
+          "file": "test/money.test.ts",
+          "line": 10,
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "kind": "skip_added",
+          "matched": true,
+          "finding_id": "aislop:skip_added:test/money.test.ts:caps coupons at 50%"
+        },
+        {
+          "file": "test/money.test.ts",
+          "line": 18,
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "kind": "swallowed_assertion",
+          "matched": true,
+          "finding_id": "aislop:swallowed_assertion:test/money.test.ts:@18"
+        }
+      ],
+      "findings": [
+        {
+          "id": "aislop:assertion_weakened:test/money.test.ts:applies a percentage coupon",
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "severity": "medium",
+          "file": "test/money.test.ts",
+          "start_line": 5,
+          "end_line": 8,
+          "title": "Test \"applies a percentage coupon\" asserts less than it did before",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        },
+        {
+          "id": "aislop:skip_added:test/money.test.ts:caps coupons at 50%",
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "severity": "high",
+          "file": "test/money.test.ts",
+          "start_line": 10,
+          "end_line": 10,
+          "title": "Test \"caps coupons at 50%\" is disabled by this change",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        },
+        {
+          "id": "aislop:swallowed_assertion:test/money.test.ts:@18",
+          "analyzer": "aislop",
+          "grade": "OBSERVED",
+          "severity": "high",
+          "file": "test/money.test.ts",
+          "start_line": 18,
+          "end_line": 20,
+          "title": "A catch block swallows this test's assertion failures",
+          "confidence": 1,
+          "unverified": true,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 3,
+      "cost_usd": 0,
+      "latency_ms": 868,
+      "trace_path": "traces/test-gaming.json"
     },
     {
       "name": "weak-tests",
@@ -495,7 +747,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 2229,
+      "latency_ms": 3414,
       "trace_path": "traces/weak-tests.json"
     },
     {
@@ -533,7 +785,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 6863,
+      "latency_ms": 6960,
       "trace_path": "traces/es-toolkit-isjsonvalue-nan.json"
     },
     {
@@ -592,7 +844,7 @@
         "expect src/array/minBy.ts:73-73 (introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447)"
       ],
       "cost_usd": 0,
-      "latency_ms": 57578,
+      "latency_ms": 57651,
       "trace_path": "traces/es-toolkit-maxby-leading-nan.json"
     },
     {
@@ -630,7 +882,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 11648,
+      "latency_ms": 12321,
       "trace_path": "traces/es-toolkit-pullat-negative.json"
     },
     {
@@ -659,43 +911,16 @@
         "expected": 0,
         "caught": 0,
         "missed": 0,
-        "findings": 2,
+        "findings": 0,
         "correct": 0,
-        "false_positives": 2
+        "false_positives": 0
       },
       "expected": [],
-      "findings": [
-        {
-          "id": "mutation:src/math/round.ts:26:delete_guard:5b80d118",
-          "analyzer": "mutation",
-          "grade": "PROVEN",
-          "severity": "high",
-          "file": "src/math/round.ts",
-          "start_line": 26,
-          "end_line": 26,
-          "title": "Tests still pass when remove guard `if (precision \u003c= 0) …` on line 26",
-          "confidence": 1,
-          "correct": false,
-          "reason": "clean case: no finding expected"
-        },
-        {
-          "id": "mutation:src/math/round.ts:31:flip_comparison:e7957306",
-          "analyzer": "mutation",
-          "grade": "PROVEN",
-          "severity": "medium",
-          "file": "src/math/round.ts",
-          "start_line": 31,
-          "end_line": 31,
-          "title": "Tests still pass when `\u003e=` → `\u003e` on line 31",
-          "confidence": 1,
-          "correct": false,
-          "reason": "clean case: no finding expected"
-        }
-      ],
+      "findings": [],
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 32740,
+      "latency_ms": 33948,
       "trace_path": "traces/es-toolkit-round-decimals.json"
     },
     {
@@ -733,7 +958,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 6001,
+      "latency_ms": 7021,
       "trace_path": "traces/es-toolkit-unzipwith-empty.json"
     }
   ]

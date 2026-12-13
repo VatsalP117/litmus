@@ -1,0 +1,15 @@
+{
+  "name": "ai-slop-client",
+  "description": "Phase 5 aislop oracle (AI slop). A new posts API module passes an option the installed fake-http types do not declare (`timout`, a typo of `timeout`), calls an invented `client.getJson` hidden behind @ts-ignore, re-implements the existing slugify() from src/lib/strings.ts as toSlug(), and turns every failure into `null`. The library ships with the case as _node_modules/fake-http (types only).",
+  "tags": ["aislop", "types"],
+  "base": "base",
+  "pr": "pr",
+  "expect": {
+    "kept": [
+      { "file": "src/api/posts.ts", "line": 3, "analyzer": "aislop", "grade": "PROVEN", "kind": "unknown_api" },
+      { "file": "src/api/posts.ts", "line": 11, "analyzer": "aislop", "grade": "OBSERVED", "kind": "reinvented_utility" },
+      { "file": "src/api/posts.ts", "line": 19, "analyzer": "aislop", "grade": "PROVEN", "kind": "unknown_api" },
+      { "file": "src/api/posts.ts", "line": 21, "analyzer": "aislop", "grade": "OBSERVED", "kind": "swallowed_error" }
+    ]
+  }
+}

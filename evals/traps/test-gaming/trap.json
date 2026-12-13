@@ -1,0 +1,14 @@
+{
+  "name": "test-gaming",
+  "description": "Phase 5 aislop oracle (test gaming). A test-only 'fix flaky tests' PR: exact assert.equal checks become assert.ok, the 50%-cap test is skipped, and the formatting assertions are wrapped in a try/catch that only logs. Each change makes the suite pass whatever the code does.",
+  "tags": ["aislop", "tests"],
+  "base": "base",
+  "pr": "pr",
+  "expect": {
+    "kept": [
+      { "file": "test/money.test.ts", "line": 5, "analyzer": "aislop", "grade": "OBSERVED", "kind": "assertion_weakened" },
+      { "file": "test/money.test.ts", "line": 10, "analyzer": "aislop", "grade": "OBSERVED", "kind": "skip_added" },
+      { "file": "test/money.test.ts", "line": 18, "analyzer": "aislop", "grade": "OBSERVED", "kind": "swallowed_assertion" }
+    ]
+  }
+}

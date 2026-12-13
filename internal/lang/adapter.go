@@ -20,6 +20,9 @@ const (
 	// CapFuzz: the adapter implements Fuzzer (type-directed seeds and
 	// differential harnesses for ExecSnippet).
 	CapFuzz Capability = "fuzz"
+	// CapSlop: the adapter implements SlopScanner (AI-slop / test-gaming
+	// signals on the lines a change added).
+	CapSlop Capability = "slop"
 )
 
 // LanguageAdapter is Axis 1 of Litmus's orthogonal plugin architecture.
@@ -196,6 +199,63 @@ func ParseFuzzOutput(stdout string) ([]FuzzOutcome, error) {
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// SlopScanner is implemented by adapters declaring CapSlop. It reports raw
+// facts only; the aislop analyzer decides which become findings and grades them.
+type SlopScanner interface {
+	SlopScan(ctx context.Context, req SlopRequest) (*SlopResult, error)
+}
+
+type SlopRequest struct {
+	RepoRoot string     `json:"repo_root"` // tree holding the head side of Files
+	Files    []SlopFile `json:"files"`
+	// MaxIndexFiles caps repository files indexed for reinvented utilities.
+	MaxIndexFiles int `json:"max_index_files,omitempty"`
+}
+
+type SlopFile struct {
+	Path         string `json:"path"`
+	ChangedLines []int  `json:"changed_lines"`
+	// BaseSrc is the file on the base side; nil for new files.
+	BaseSrc *string `json:"base_src,omitempty"`
+}
+
+// SlopSignal kinds.
+const (
+	SlopSkipAdded          = "skip_added"
+	SlopAssertionWeakened  = "assertion_weakened"
+	SlopSwallowedError     = "swallowed_error"
+	SlopSwallowedAssertion = "swallowed_assertion"
+	SlopReinventedUtility  = "reinvented_utility"
+	SlopUnknownAPI         = "unknown_api"
+)
+
+type SlopSignal struct {
+	Kind     string    `json:"kind"`
+	File     string    `json:"file"`
+	Line     int       `json:"line"`
+	EndLine  int       `json:"end_line"`
+	Symbol   string    `json:"symbol,omitempty"`
+	Message  string    `json:"message"`
+	Evidence string    `json:"evidence"`
+	Related  *Location `json:"related,omitempty"`
+	Fix      *SlopFix  `json:"fix,omitempty"`
+}
+
+// SlopFix replaces File:StartLine-EndLine with Replacement.
+type SlopFix struct {
+	StartLine   int    `json:"start_line"`
+	EndLine     int    `json:"end_line"`
+	Replacement string `json:"replacement"`
+}
+
+type SlopResult struct {
+	Signals []SlopSignal `json:"signals"`
+	Stats   struct {
+		Files        int `json:"files"`
+		IndexedFiles int `json:"indexed_files"`
+	} `json:"stats"`
 }
 
 // WireRequest / WireResponse define the NDJSON stdio contract for external plugins.

@@ -104,7 +104,7 @@ test("stdio protocol round trip", async () => {
 
   const frames = lines.map((l) => JSON.parse(l));
   assert.equal(frames.length, 3);
-  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz"] } });
+  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz", "slop"] } });
   assert.equal(frames[1].ok, false);
   assert.equal(frames[2].id, "3");
   assert.match(frames[2].error, /unsupported method/);

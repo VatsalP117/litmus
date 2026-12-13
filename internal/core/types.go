@@ -69,8 +69,11 @@ type Finding struct {
 	// ReplacesLines marks Suggestion as the exact replacement text for
 	// File:StartLine-EndLine, so publishers may render it as an applicable
 	// patch (a GitHub ```suggestion block). Otherwise it is shown as-is.
-	ReplacesLines bool    `json:"replaces_lines,omitempty"`
-	Confidence    float64 `json:"confidence"`
+	ReplacesLines bool `json:"replaces_lines,omitempty"`
+	// SuggestionFile marks Suggestion as the complete content of a new file
+	// at this path (relative to the reviewed dir), e.g. a verified test.
+	SuggestionFile string  `json:"suggestion_file,omitempty"`
+	Confidence     float64 `json:"confidence"`
 }
 
 // FileDiff represents parsed changes for a single file in a PR or branch diff.

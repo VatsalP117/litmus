@@ -2,7 +2,7 @@
  * Litmus TypeScript LanguageAdapter (NDJSON over stdio).
  *
  * Protocol (see SPEC.md Section 3.3):
- *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"typecheck"|"test_plan"|"exec_plan"|"mutate"|"fuzz_seeds"|"fuzz_harness","params":{...}}
+ *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"typecheck"|"test_plan"|"exec_plan"|"mutate"|"fuzz_seeds"|"fuzz_harness"|"slop_scan","params":{...}}
  *   stdout -> {"id":"1","ok":true,"result":{...}} | {"id":"1","ok":false,"error":"..."}
  *   stderr -> debug logs only (never protocol frames)
  */
@@ -10,6 +10,7 @@ import * as readline from "node:readline";
 import { fuzzHarness, fuzzSeeds, type FuzzParams } from "./fuzz.js";
 import { CAPABILITIES, detect, symbols, typecheck, type SymbolsParams } from "./handlers.js";
 import { mutate, type MutateParams } from "./mutate.js";
+import { slopScan, type SlopParams } from "./slop.js";
 import { execPlan, testPlan, type TestPlanParams } from "./runtime.js";
 
 interface WireRequest {
@@ -46,6 +47,8 @@ export function handleRequest(req: WireRequest): WireResponse {
         return { id: req.id, ok: true, result: fuzzSeeds((req.params ?? {}) as FuzzParams) };
       case "fuzz_harness":
         return { id: req.id, ok: true, result: fuzzHarness((req.params ?? {}) as FuzzParams) };
+      case "slop_scan":
+        return { id: req.id, ok: true, result: slopScan((req.params ?? {}) as SlopParams) };
       default:
         return { id: req.id, ok: false, error: `unsupported method ${JSON.stringify(req.method)}` };
     }

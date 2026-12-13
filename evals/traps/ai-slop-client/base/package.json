@@ -1,0 +1,7 @@
+{
+  "name": "ai-slop-client-trap",
+  "private": true,
+  "type": "module",
+  "dependencies": { "fake-http": "1.4.0" },
+  "scripts": { "test": "node --test" }
+}

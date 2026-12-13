@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
-import { fuzzHarness, fuzzSeeds } from "./fuzz.js";
+import { fuzzHarness, fuzzSeeds, minedNumbers } from "./fuzz.js";
 import { mutateSource } from "./mutate.js";
 import { execPlan, findTestFiles, relatedTests, testPlan } from "./runtime.js";
 
@@ -127,4 +127,20 @@ test("fuzzHarness runs inputs and reports values, throws and displays", () => {
   assert.equal(rows[1].error.name, "TypeError");
   assert.equal(rows[1].display, "avg([])");
   assert.deepEqual(rows[2].value, { $litmus: "NaN" });
+});
+
+test("fuzz_seeds mine the function's own constants (and neighbours) into number pools", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "litmus-mine-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, "fee.ts"),
+      "export function fee(amount: number): number {\n  if (amount >= 250) return 0;\n  return Math.abs(amount) >= 2 ** 20 ? -1 : 7;\n}\n",
+    );
+    const seeds = fuzzSeeds({ worktree: dir, file: "fee.ts", function: "fee", count: 12 });
+    const firsts = seeds.inputs.map((i) => i[0]);
+    for (const v of [0, 250, 249, 251, 2 ** 20]) assert.ok(firsts.includes(v), `missing ${v} in ${JSON.stringify(firsts)}`);
+    assert.deepEqual(minedNumbers(undefined), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

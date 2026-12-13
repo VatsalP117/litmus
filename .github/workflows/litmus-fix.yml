@@ -1,0 +1,156 @@
+# Reusable "@litmus fix" workflow: answers a maintainer's `@litmus fix`
+# comment with a verified patch for a Litmus finding.
+#
+# Call it from a repository's own workflow:
+#
+#   on:
+#     issue_comment:
+#       types: [created]
+#     pull_request_review_comment:
+#       types: [created]
+#   jobs:
+#     litmus-fix:
+#       if: contains(github.event.comment.body, '@litmus fix')
+#       uses: VatsalP117/litmus/.github/workflows/litmus-fix.yml@main
+#       permissions:
+#         contents: write        # only needed with push: true
+#         pull-requests: write
+#       with:
+#         push: false            # true: commit verified fixes to the PR branch
+#       secrets:
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: lets Litmus draft patches
+#
+# Usage on a PR: reply `@litmus fix` under a Litmus inline comment, or comment
+# `@litmus fix <id>` with an id Litmus lists when asked `@litmus fix`.
+#
+# Only OWNER / MEMBER / COLLABORATOR comments are acted on, and PRs from forks
+# are refused (comment-triggered workflows run with the base repository's
+# privileges). The checkout does not persist the token, so PR code run during
+# verification (tests, mutants) cannot read it from .git/config; Litmus hands
+# the token to `git push` alone, through the environment.
+name: Litmus fix
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Commit a verified fix to the PR branch (otherwise reply with the patch).
+        type: boolean
+        default: false
+      litmus-repository:
+        type: string
+        default: VatsalP117/litmus
+      litmus-ref:
+        type: string
+        default: main
+      working-directory:
+        description: Directory of the project, relative to the repository root.
+        type: string
+        default: "."
+      install-dependencies:
+        type: boolean
+        default: true
+      no-llm:
+        description: Only apply patches a finding already carries.
+        type: boolean
+        default: false
+      go-version:
+        type: string
+        default: "1.25"
+      node-version:
+        type: string
+        default: "22"
+      timeout-minutes:
+        type: number
+        default: 25
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      OPENAI_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  fix:
+    name: Litmus fix
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    if: >-
+      (github.event.issue.pull_request != null || github.event.pull_request != null) &&
+      contains(github.event.comment.body, '@litmus fix') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      github.event.comment.user.type != 'Bot'
+    env:
+      WORKDIR: ${{ inputs.working-directory }}
+      PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+    steps:
+      - name: Check out the repository (full history, token not persisted)
+        uses: actions/checkout@v4
+        with:
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch and check out the pull request head
+        working-directory: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          git checkout --detach refs/remotes/pr/head
+
+      - name: Check out Litmus
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.litmus-repository }}
+          ref: ${{ inputs.litmus-ref }}
+          path: _litmus
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: _litmus/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Build Litmus and the TypeScript adapter
+        working-directory: _litmus
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/litmus" ./cmd/litmus
+          cd plugins/lang-ts && npm ci --no-audit --no-fund && npm run build
+
+      - name: Install project dependencies (scripts disabled)
+        if: inputs.install-dependencies
+        continue-on-error: true
+        working-directory: target
+        run: |
+          cd "$WORKDIR"
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          elif [ -f pnpm-lock.yaml ]; then
+            corepack enable && pnpm install --frozen-lockfile --ignore-scripts
+          elif [ -f yarn.lock ]; then
+            corepack enable && yarn install --frozen-lockfile --ignore-scripts
+          fi
+
+      - name: Litmus fix
+        working-directory: target
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LITMUS_LANG_TS: ${{ github.workspace }}/_litmus/plugins/lang-ts/dist/index.js
+          PUSH: ${{ inputs.push }}
+          NO_LLM: ${{ inputs.no-llm }}
+        run: |
+          args=(fix --repo "$WORKDIR")
+          if [ "$PUSH" = "true" ]; then args+=(--push); fi
+          if [ "$NO_LLM" = "true" ]; then args+=(--no-llm); fi
+          "$RUNNER_TEMP/litmus" "${args[@]}"

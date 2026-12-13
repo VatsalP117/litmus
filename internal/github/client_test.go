@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -80,5 +82,53 @@ func TestRelativeTo(t *testing.T) {
 	got := relativeTo([]string{"web/a.ts", "web/sub/b.ts", "api/c.ts", "webx/d.ts"}, "web/")
 	if want := []string{"a.ts", "sub/b.ts"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestCommentEndpoints(t *testing.T) {
+	type call struct{ method, path, body string }
+	var calls []call
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, call{r.Method, r.URL.Path, string(b)})
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"id":5,"in_reply_to_id":4,"body":"b","path":"a.ts","user":{"login":"l","type":"Bot"}}`)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, Token: "t", Owner: "o", Repo: "r", HTTP: srv.Client()}
+	ctx := context.Background()
+	rc, err := c.GetReviewComment(ctx, 5)
+	if err != nil || rc.ID != 5 || rc.InReplyToID != 4 || rc.User == nil || rc.User.Type != "Bot" {
+		t.Fatalf("%+v %v", rc, err)
+	}
+	if err := c.ReplyToReviewComment(ctx, 7, 5, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CreateIssueComment(ctx, 7, "yo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AddReaction(ctx, KindReview, 5, "eyes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AddReaction(ctx, KindIssue, 6, "+1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []call{
+		{"GET", "/repos/o/r/pulls/comments/5", ""},
+		{"POST", "/repos/o/r/pulls/7/comments/5/replies", `{"body":"hi"}`},
+		{"POST", "/repos/o/r/issues/7/comments", `{"body":"yo"}`},
+		{"POST", "/repos/o/r/pulls/comments/5/reactions", `{"content":"eyes"}`},
+		{"POST", "/repos/o/r/issues/comments/6/reactions", `{"content":"+1"}`},
+	}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls = %+v", calls)
+	}
+	// Posting a review must not send the new read-only fields.
+	data, _ := json.Marshal(ReviewComment{Path: "a.ts", Line: 1, Body: "x"})
+	if strings.Contains(string(data), `"id"`) || strings.Contains(string(data), `"user"`) {
+		t.Errorf("review comment payload carries read-only fields: %s", data)
 	}
 }
