@@ -1,0 +1,20 @@
+{
+  "name": "es-toolkit-pullat-negative",
+  "description": "Real clean PR (precision). toss/es-toolkit PR #1613 fixes pullAt removing the wrong elements for negative indices (a one-line change). The intended behavior change must not be reported; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+  "tags": [
+    "clean",
+    "es-toolkit"
+  ],
+  "source": {
+    "repo": "https://github.com/toss/es-toolkit",
+    "pr": 1613,
+    "base": "658bc937f9678f3d0a7741512bae82431f38a8e4",
+    "head": "6d18625796a93b1df527775c9631f92c48162bf3",
+    "tools": [
+      "vitest@2.1.9"
+    ]
+  },
+  "expect": {
+    "kept": []
+  }
+}

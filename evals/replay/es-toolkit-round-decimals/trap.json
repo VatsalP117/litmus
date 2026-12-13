@@ -1,0 +1,20 @@
+{
+  "name": "es-toolkit-round-decimals",
+  "description": "Real clean PR (precision). toss/es-toolkit PR #2248 rewrites round() to round decimals as they are written (e.g. 1.005 to 2 places is 1.01), a 26-line numeric change. Results differ from base on purpose and no later commit fixes these lines (as of 2026-12-13), so any comment counts as a false positive.",
+  "tags": [
+    "clean",
+    "es-toolkit"
+  ],
+  "source": {
+    "repo": "https://github.com/toss/es-toolkit",
+    "pr": 2248,
+    "base": "c6e9b7c5f44d6584a15b693169772e709b123bfa",
+    "head": "3fa33c95a942b9837f8940487a4ce0055015b09b",
+    "tools": [
+      "vitest@2.1.9"
+    ]
+  },
+  "expect": {
+    "kept": []
+  }
+}

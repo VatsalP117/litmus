@@ -1,0 +1,6 @@
+{
+  "name": "clean-docs-only-trap",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

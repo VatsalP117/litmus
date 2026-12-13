@@ -107,3 +107,18 @@ func TestIsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayValue(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`{"$litmus":"NaN"}`, "NaN"},
+		{`{"$litmus":"undefined"}`, "undefined"},
+		{`{"$litmus":"date","iso":"invalid"}`, "Invalid Date"},
+		{`{"$litmus":"date","iso":"2020-01-01T00:00:00.000Z"}`, `{"$litmus":"date","iso":"2020-01-01T00:00:00.000Z"}`},
+		{`[1,2]`, `[1,2]`},
+		{`"x"`, `"x"`},
+	} {
+		if got := DisplayValue(json.RawMessage(tc.in)); got != tc.want {
+			t.Errorf("DisplayValue(%s) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

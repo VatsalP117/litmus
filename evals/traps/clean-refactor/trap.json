@@ -1,0 +1,8 @@
+{
+  "name": "clean-refactor",
+  "description": "Clean PR (precision). A behavior-preserving refactor: initials() moves from a loop to split/filter/map/join and sortName() to destructuring with a template string. Existing tests cover empty words and both sortName branches, so every mutant of the changed lines is killed, and base and head agree on every fuzz input. Litmus must post zero comments.",
+  "tags": ["clean", "refactor", "mutation", "difffuzz"],
+  "base": "base",
+  "pr": "pr",
+  "expect": { "kept": [] }
+}

@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -42,62 +40,7 @@ type overlayManifest struct {
 // repo is left on branch pr.
 func materializeOverlayTrap(t *testing.T, name string) (string, overlayManifest) {
 	t.Helper()
-	src := filepath.Join(repoRoot(t), "evals", "traps", name)
-	var m overlayManifest
-	data, err := os.ReadFile(filepath.Join(src, "trap.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &m); err != nil {
-		t.Fatal(err)
-	}
-	dst := t.TempDir()
-	gitRun := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dst
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	overlay := func(dir string) {
-		t.Helper()
-		root := filepath.Join(src, dir)
-		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			rel, _ := filepath.Rel(root, p)
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Join(dst, filepath.Dir(rel)), 0o755); err != nil {
-				return err
-			}
-			return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	gitRun("init", "-q", "-b", "main")
-	overlay(m.Base)
-	gitRun("add", "-A")
-	gitRun("commit", "-q", "-m", "base")
-	for _, pr := range m.OpenPRs {
-		gitRun("checkout", "-q", "-b", pr, "main")
-		overlay(filepath.Join("open-prs", pr))
-		gitRun("add", "-A")
-		gitRun("commit", "-q", "-m", pr)
-	}
-	gitRun("checkout", "-q", "-b", "pr", "main")
-	overlay(m.PR)
-	gitRun("add", "-A")
-	gitRun("commit", "-q", "-m", "change under review")
-	return dst, m
+	return materializeCase(t, name, &overlayManifest{})
 }
 
 func TestPhase2OracleOpenPRCollision(t *testing.T) {

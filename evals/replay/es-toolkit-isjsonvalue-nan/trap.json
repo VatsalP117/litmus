@@ -1,0 +1,20 @@
+{
+  "name": "es-toolkit-isjsonvalue-nan",
+  "description": "Real clean PR (precision). toss/es-toolkit PR #2241 makes isJSONValue return false for NaN and Infinity. The predicate's answer changes on purpose for those inputs; Litmus must post zero comments.",
+  "tags": [
+    "clean",
+    "es-toolkit"
+  ],
+  "source": {
+    "repo": "https://github.com/toss/es-toolkit",
+    "pr": 2241,
+    "base": "4840338762ed6b23220b72315243822ddb8bb01e",
+    "head": "22ca90747a6616d053aa34c2c8dd0ee8ed6e1128",
+    "tools": [
+      "vitest@2.1.9"
+    ]
+  },
+  "expect": {
+    "kept": []
+  }
+}

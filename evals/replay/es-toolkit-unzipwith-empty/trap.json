@@ -1,0 +1,20 @@
+{
+  "name": "es-toolkit-unzipwith-empty",
+  "description": "Real clean PR (precision). toss/es-toolkit PR #1816 makes unzipWith([]) return [] instead of throwing. Head now succeeds where base threw, which is a fix, not a regression; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+  "tags": [
+    "clean",
+    "es-toolkit"
+  ],
+  "source": {
+    "repo": "https://github.com/toss/es-toolkit",
+    "pr": 1816,
+    "base": "58ecef5dbff23b71c4e2ba41725a11b96d8e62b7",
+    "head": "e77ab9a65f89f307a94390afb23d02134986bbb2",
+    "tools": [
+      "vitest@2.1.9"
+    ]
+  },
+  "expect": {
+    "kept": []
+  }
+}

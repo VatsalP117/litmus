@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/vatsalpatel/litmus/internal/core"
+	"github.com/vatsalpatel/litmus/internal/evalcase"
 	"github.com/vatsalpatel/litmus/internal/llm"
 )
 
@@ -51,55 +51,31 @@ func requireTSPlugin(t *testing.T) {
 // except pr_files, and whose HEAD commit adds pr_files: a realistic PR diff.
 func materializeTrap(t *testing.T, name string) (string, trapManifest) {
 	t.Helper()
+	return materializeCase(t, name, &trapManifest{})
+}
+
+// materializeCase builds evals/traps/<name> with the eval harness's
+// materializer (branch main = base, branch pr = head, checked out on pr) and
+// decodes its trap.json into m.
+func materializeCase[M any](t *testing.T, name string, m *M) (string, M) {
+	t.Helper()
 	src := filepath.Join(repoRoot(t), "evals", "traps", name)
-	var m trapManifest
 	data, err := os.ReadFile(filepath.Join(src, "trap.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(data, &m); err != nil {
+	if err := json.Unmarshal(data, m); err != nil {
 		t.Fatal(err)
 	}
-	dst := t.TempDir()
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, _ := filepath.Rel(src, p)
-		if strings.HasPrefix(rel, ".litmus") || strings.Contains(rel, "node_modules") {
-			return nil
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Join(dst, filepath.Dir(rel)), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
-	})
+	c, err := evalcase.LoadCase(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gitRun := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dst
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+	r, err := evalcase.Materialize(context.Background(), c, filepath.Join(t.TempDir(), "repo"), evalcase.Options{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	gitRun("init", "-q", "-b", "main")
-	gitRun("add", "-A")
-	for _, f := range m.PRFiles {
-		gitRun("reset", "-q", "--", f)
-	}
-	gitRun("commit", "-q", "-m", "base")
-	gitRun("add", "-A")
-	gitRun("commit", "-q", "-m", "PR")
-	return dst, m
+	return r.Dir, *m
 }
 
 // fakeMessagesAPI emulates the Anthropic Messages API with a stand-in model

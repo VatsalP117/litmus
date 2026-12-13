@@ -55,4 +55,15 @@ jobs:
 ```
 Litmus posts a single `COMMENT` review: a 10-line evidence card, inline comments on the diff (with ```` ```suggestion ```` blocks for verified patches), and everything else in the review body. Re-runs on the same commit post nothing twice. To preview without posting: `litmus review --pr 12 --dry-run` (with `GITHUB_REPOSITORY` and, for private repos, `GITHUB_TOKEN` set).
 
+### Measuring Litmus: `litmus eval`
+`litmus eval` runs the whole pipeline on every case under [`evals/`](./evals) and scores what it would have posted:
+- **Synthetic traps** in `evals/traps/`. Bug PRs Litmus must catch, and clean PRs that must get zero comments.
+- **Real historical PRs** in `evals/replay/`, replayed from pinned commits of [toss/es-toolkit](https://github.com/toss/es-toolkit). For a PR that introduced a bug, the ground truth comes from the later commit that fixed it.
+
+```bash
+go run ./cmd/litmus eval --no-llm                   # whole suite; writes .litmus/eval/scorecard.{json,md}
+go run ./cmd/litmus eval --kind synthetic --strict  # CI gate: every trap caught, clean PRs silent
+```
+The scorecard reports recall, precision, clean PRs left silent, average cost and latency, overall, per analyzer and per case, with every miss and false positive listed. With `--no-llm` every number except cost and latency is reproducible; a fingerprint in the scorecard makes that checkable. The latest baseline is in [`evals/results/`](./evals/results/scorecard.md), and [`evals/README.md`](./evals/README.md) explains how to add a case.
+
 See [SPEC.md](./SPEC.md) for full architecture and roadmap, and [CLAUDE.md](./CLAUDE.md) for agentic development rules.
