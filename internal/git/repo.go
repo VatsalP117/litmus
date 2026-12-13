@@ -54,6 +54,15 @@ func IsAncestor(ctx context.Context, repoDir, a, b string) (bool, error) {
 	return false, err
 }
 
+// MergeBase returns the best common ancestor of a and b.
+func MergeBase(ctx context.Context, repoDir, a, b string) (string, error) {
+	out, err := run(ctx, repoDir, "merge-base", a, b)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // HasCommit reports whether sha is present in the local object store.
 func HasCommit(ctx context.Context, repoDir, sha string) bool {
 	_, err := run(ctx, repoDir, "cat-file", "-e", sha+"^{commit}")

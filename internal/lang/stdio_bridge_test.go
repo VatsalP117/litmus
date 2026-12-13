@@ -40,11 +40,21 @@ func runFakePlugin(mode string) {
 			time.Sleep(time.Hour)
 		case req.Method == "capabilities":
 			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: map[string]any{
-				"name": "fake", "capabilities": []string{"detect", "symbols", "symbols"}}})
+				"name": "fake", "capabilities": []string{"detect", "symbols", "symbols", "test", "exec_snippet"}}})
 		case req.Method == "detect":
 			// Emit a stale frame first; the bridge must skip it.
 			_ = out.Encode(WireResponse{ID: "stale", OK: true})
 			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: ProjectInfo{Language: "fake", HasTypecheck: true}})
+		case req.Method == "test_plan":
+			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: map[string]any{
+				"command":    []string{"sh", "-c", "echo ok 1 - fine; echo 'not ok 2 - breaks # time'; echo $NODE_ENV; exit 1"},
+				"test_files": []string{"a.test.ts"}, "format": "tap", "runner": "node"}})
+		case req.Method == "exec_plan" && mode == "escape":
+			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: map[string]any{
+				"file": "../outside.mts", "command": []string{"true"}}})
+		case req.Method == "exec_plan":
+			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: map[string]any{
+				"file": ".snip/s.mts", "command": []string{"cat", ".snip/s.mts"}}})
 		case req.Method == "symbols":
 			_ = out.Encode(WireResponse{ID: req.ID, OK: false, Error: "boom"})
 		default:
@@ -60,7 +70,7 @@ func TestStdioAdapterHandshakeAndCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Name() != "fake" || len(a.Capabilities()) != 2 {
+	if a.Name() != "fake" || len(a.Capabilities()) != 4 {
 		t.Fatalf("handshake: %s %v", a.Name(), a.Capabilities())
 	}
 	info, err := a.Detect(ctx, "/repo")
@@ -159,5 +169,51 @@ func TestRealTSPlugin(t *testing.T) {
 	}
 	if len(res.Symbols) != 1 || res.Symbols[0].Name != "handleRefund" || !res.Symbols[0].Exported {
 		t.Fatalf("symbols: %+v", res.Symbols)
+	}
+}
+
+func TestStdioAdapterRunsPlansInSandbox(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-secret")
+	ctx := context.Background()
+	a, err := NewStdioAdapter(ctx, startFakeWithEnv(t, "ok"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	tr, err := a.RunTests(ctx, dir, []string{"a.ts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.Passed || len(tr.TestFiles) != 1 || len(tr.FailedTests) != 1 || tr.FailedTests[0] != "breaks" ||
+		!strings.Contains(tr.Output, "test") {
+		t.Fatalf("test result: %+v", tr)
+	}
+	er, err := a.ExecSnippet(ctx, dir, "console.log($ANTHROPIC_API_KEY)")
+	if err != nil || er.ExitCode != 0 || er.Stdout != "console.log($ANTHROPIC_API_KEY)" {
+		t.Fatalf("exec: %+v %v", er, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".snip", "s.mts")); !os.IsNotExist(err) {
+		t.Fatalf("snippet not removed: %v", err)
+	}
+
+	b, err := NewStdioAdapter(ctx, startFakeWithEnv(t, "escape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.caps[CapExecSnippet] = true
+	if _, err := b.ExecSnippet(ctx, dir, "x"); err == nil || !strings.Contains(err.Error(), "invalid plan") {
+		t.Fatalf("escaping snippet path accepted: %v", err)
+	}
+}
+
+func TestParseFuzzOutput(t *testing.T) {
+	out := "noise\nLITMUS_FUZZ {\"i\":0,\"ok\":true,\"value\":1,\"display\":\"f(1)\"}\n" +
+		"LITMUS_FUZZ {\"i\":1,\"ok\":false,\"error\":{\"name\":\"TypeError\",\"message\":\"x\"}}\n"
+	got, err := ParseFuzzOutput(out)
+	if err != nil || len(got) != 2 || !got[0].OK || string(got[0].Value) != "1" || got[1].Error.Name != "TypeError" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := ParseFuzzOutput("LITMUS_FUZZ {\"fatal\":\"import failed\"}\n"); err == nil || !strings.Contains(err.Error(), "import failed") {
+		t.Fatalf("fatal not reported: %v", err)
 	}
 }

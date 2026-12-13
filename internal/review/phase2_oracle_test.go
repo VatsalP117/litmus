@@ -28,6 +28,9 @@ type overlayManifest struct {
 			File, Analyzer, Grade string
 			Line                  int
 			CollidesWith          string `json:"collides_with"`
+			Kind                  string `json:"kind"`
+			Counterexample        string `json:"counterexample"`
+			Error                 string `json:"error"`
 		} `json:"kept"`
 		TextConflicts []string `json:"text_conflicts"`
 		NoFinding     []string `json:"no_finding"`

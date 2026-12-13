@@ -55,6 +55,8 @@ func TestParse(t *testing.T) {
 		{name: "bad confidence", yaml: "analyzers:\n  invariants:\n    min_confidence: 1.5\n", wantErr: "min_confidence"},
 		{name: "bad openpr timeout", yaml: "analyzers:\n  openpr:\n    timeout_sec: 0\n", wantErr: "openpr"},
 		{name: "negative open PRs", yaml: "analyzers:\n  openpr:\n    max_open_prs: -1\n", wantErr: "max_open_prs"},
+		{name: "bad mutation timeout", yaml: "analyzers:\n  mutation:\n    timeout_sec: 0\n", wantErr: "analyzers.mutation"},
+		{name: "bad fuzz inputs", yaml: "analyzers:\n  difffuzz:\n    inputs_per_fn: 0\n", wantErr: "analyzers.difffuzz"},
 		{name: "negative budget", yaml: "llm:\n  max_cost_usd: -1\n", wantErr: "max_cost_usd"},
 	}
 	for _, tt := range tests {

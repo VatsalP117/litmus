@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"sync"
 	"syscall"
@@ -218,6 +219,10 @@ func truncate(b []byte, n int) string {
 
 // StdioAdapter implements LanguageAdapter on top of a StdioPlugin.
 type StdioAdapter struct {
+	// Runner executes the plugin's test and snippet plans; defaults to
+	// sandbox.SafeRunner (scrubbed env, own process group, deadlines).
+	Runner sandbox.Runner
+
 	plugin *StdioPlugin
 	name   string
 	caps   map[Capability]bool
@@ -278,13 +283,39 @@ func (a *StdioAdapter) Typecheck(ctx context.Context, worktree string) (*CheckRe
 	return &out, nil
 }
 
+// RunTests asks the plugin for a test plan and executes it in the sandbox
+// runner: the plugin never spawns target-repo processes itself.
 func (a *StdioAdapter) RunTests(ctx context.Context, worktree string, related []string) (*TestResult, error) {
-	var out TestResult
+	var plan struct {
+		Command   []string `json:"command"`
+		TestFiles []string `json:"test_files"`
+		Format    string   `json:"format"`
+		Runner    string   `json:"runner"`
+	}
 	params := map[string]any{"worktree": worktree, "related_files": related}
-	if err := a.call(ctx, CapTest, "test", params, &out); err != nil {
+	if err := a.call(ctx, CapTest, "test_plan", params, &plan); err != nil {
 		return nil, err
 	}
-	return &out, nil
+	if len(plan.Command) == 0 {
+		return &TestResult{Passed: true, Output: "no tests found", Runner: plan.Runner}, nil
+	}
+	res, err := a.runner().Run(ctx, sandbox.RunRequest{
+		Dir: worktree, Name: plan.Command[0], Args: plan.Command[1:], ExtraEnv: TargetEnv,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("lang: run tests: %w", err)
+	}
+	out := &TestResult{
+		Passed:    res.ExitCode == 0 && !res.TimedOut,
+		Output:    tail(res.Stdout+res.Stderr, 8000),
+		TestFiles: plan.TestFiles,
+		TimedOut:  res.TimedOut,
+		Runner:    plan.Runner,
+	}
+	if plan.Format == "tap" {
+		out.FailedTests = failedTAP(res.Stdout)
+	}
+	return out, nil
 }
 
 func (a *StdioAdapter) Mutate(ctx context.Context, req MutateRequest) ([]Mutant, error) {
@@ -297,13 +328,80 @@ func (a *StdioAdapter) Mutate(ctx context.Context, req MutateRequest) ([]Mutant,
 	return out.Mutants, nil
 }
 
+// ExecSnippet asks the plugin where to write the snippet and how to run it,
+// then writes it into the worktree and runs it in the sandbox runner.
 func (a *StdioAdapter) ExecSnippet(ctx context.Context, worktree, code string) (*ExecResult, error) {
-	var out ExecResult
+	var plan struct {
+		File    string   `json:"file"`
+		Command []string `json:"command"`
+	}
 	params := map[string]string{"worktree": worktree, "code": code}
-	if err := a.call(ctx, CapExecSnippet, "exec_snippet", params, &out); err != nil {
+	if err := a.call(ctx, CapExecSnippet, "exec_plan", params, &plan); err != nil {
+		return nil, err
+	}
+	if len(plan.Command) == 0 || plan.File == "" || filepath.IsAbs(plan.File) || !filepath.IsLocal(plan.File) {
+		return nil, fmt.Errorf("lang: exec_plan: invalid plan %+v", plan)
+	}
+	path := filepath.Join(worktree, plan.File)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("lang: exec snippet: %w", err)
+	}
+	if err := os.WriteFile(path, []byte(code), 0o644); err != nil {
+		return nil, fmt.Errorf("lang: exec snippet: %w", err)
+	}
+	defer os.Remove(path)
+	res, err := a.runner().Run(ctx, sandbox.RunRequest{
+		Dir: worktree, Name: plan.Command[0], Args: plan.Command[1:], ExtraEnv: TargetEnv,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("lang: exec snippet: %w", err)
+	}
+	return &ExecResult{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: tail(res.Stderr, 8000), TimedOut: res.TimedOut}, nil
+}
+
+func (a *StdioAdapter) FuzzSeeds(ctx context.Context, req FuzzRequest) (*FuzzSeeds, error) {
+	var out FuzzSeeds
+	if err := a.call(ctx, CapFuzz, "fuzz_seeds", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+func (a *StdioAdapter) FuzzHarness(ctx context.Context, req FuzzRequest) (string, error) {
+	var out struct {
+		Code string `json:"code"`
+	}
+	if err := a.call(ctx, CapFuzz, "fuzz_harness", req, &out); err != nil {
+		return "", err
+	}
+	return out.Code, nil
+}
+
+// TargetEnv is added to the scrubbed environment of target-repo processes.
+var TargetEnv = []string{"CI=true", "NODE_ENV=test"}
+
+func (a *StdioAdapter) runner() sandbox.Runner {
+	if a.Runner != nil {
+		return a.Runner
+	}
+	return sandbox.NewSafeRunner()
+}
+
+var tapFailure = regexp.MustCompile(`(?m)^\s*not ok \d+ - (.+?)(?:\s+#.*)?$`)
+
+func failedTAP(out string) []string {
+	var names []string
+	for _, m := range tapFailure.FindAllStringSubmatch(out, -1) {
+		names = append(names, m[1])
+	}
+	return names
+}
+
+func tail(s string, n int) string {
+	if len(s) > n {
+		return "..." + s[len(s)-n:]
+	}
+	return s
 }
 
 // LocateTSPlugin finds plugins/lang-ts/dist/index.js. Order: $LITMUS_LANG_TS,

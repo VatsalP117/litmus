@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
+	"github.com/vatsalpatel/litmus/internal/analyzer/difffuzz"
 	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
+	"github.com/vatsalpatel/litmus/internal/analyzer/mutation"
 	"github.com/vatsalpatel/litmus/internal/analyzer/openpr"
 	"github.com/vatsalpatel/litmus/internal/config"
 	"github.com/vatsalpatel/litmus/internal/core"
@@ -165,33 +167,71 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		defer closeAdapter()
 	}
 
-	// 3. Analyzers.
+	// 3. LLM (budget-metered). Analyzers may use it for inputs and test
+	// drafts; the Skeptic uses it to cross-examine findings.
+	var metered *llm.Metered
+	pipe := &verifier.Pipeline{Workers: cfg.Review.MaxWorkers, Trace: rec}
+	if !opt.NoLLM {
+		provider := opt.Provider
+		if provider == nil {
+			provider, err = llm.FromConfig(cfg.LLM, getenv)
+		}
+		switch {
+		case err == nil:
+			metered = llm.NewMetered(provider, cfg.LLM.MaxCostUSD, rec)
+			pipe.Skeptic = &verifier.Skeptic{
+				LLM: metered, Repo: verifier.RepoFS{Root: repo}, MaxTurns: cfg.Review.SkepticMaxTurns,
+				Tier: llm.TierStrong, Trace: rec,
+			}
+		case errors.Is(err, llm.ErrNoCredentials):
+			fmt.Fprintf(logw, "litmus: warning: LLM disabled (%v); OBSERVED findings are reported unverified\n", err)
+			rec.Record("setup", "llm", "skeptic disabled", 0, map[string]any{"reason": err.Error()})
+		default:
+			return res, err
+		}
+	}
+
+	// 4. Analyzers.
 	rc := &analyzer.ReviewContext{
 		RepoRoot: repo, BaseRef: opt.Base, HeadRef: opt.Head, Diffs: diffs,
 		Config: cfg, Lang: adapter, Sandbox: sandbox.NewSafeRunner(), Trace: rec, Stats: &analyzer.Stats{},
 	}
+	if metered != nil {
+		rc.LLM = metered
+	}
 	reg := analyzer.NewRegistry()
-	if cfg.Analyzers.Invariants.Enabled {
+	an := cfg.Analyzers
+	if an.Invariants.Enabled {
 		reg.Register(invariants.New())
 	}
-	if cfg.Analyzers.OpenPR.Enabled && len(opt.Files) == 0 {
-		src := opt.OpenPRs
-		if src == nil && len(opt.OpenPRRefs) > 0 {
-			src = openpr.RefSource{RepoDir: repo, Base: opt.Base, Refs: opt.OpenPRRefs}
-		}
-		if src != nil {
-			pool, perr := git.NewPool(ctx, repo, cfg.Review.MaxWorkers)
-			if perr != nil {
-				fmt.Fprintf(logw, "litmus: warning: openpr disabled: %v\n", perr)
-				report.SummaryLines = append(report.SummaryLines, "openpr disabled: "+perr.Error())
-			} else {
-				defer func() {
-					if cerr := pool.Close(); cerr != nil {
-						fmt.Fprintf(logw, "litmus: warning: %v\n", cerr)
-					}
-				}()
-				rc.OpenPRs, rc.Worktrees = src, pool
-				reg.Register(openpr.New())
+	// Execution-based analyzers need git history to check out worktrees.
+	if len(opt.Files) == 0 && (an.OpenPR.Enabled || an.Mutation.Enabled || an.DiffFuzz.Enabled) {
+		pool, perr := git.NewPool(ctx, repo, cfg.Review.MaxWorkers)
+		if perr != nil {
+			fmt.Fprintf(logw, "litmus: warning: execution-based analyzers disabled: %v\n", perr)
+			report.SummaryLines = append(report.SummaryLines, "Execution-based analyzers disabled: "+perr.Error())
+		} else {
+			defer func() {
+				if cerr := pool.Close(); cerr != nil {
+					fmt.Fprintf(logw, "litmus: warning: %v\n", cerr)
+				}
+			}()
+			rc.Worktrees = pool
+			if an.OpenPR.Enabled {
+				src := opt.OpenPRs
+				if src == nil && len(opt.OpenPRRefs) > 0 {
+					src = openpr.RefSource{RepoDir: repo, Base: opt.Base, Refs: opt.OpenPRRefs}
+				}
+				if src != nil {
+					rc.OpenPRs = src
+					reg.Register(openpr.New())
+				}
+			}
+			if an.Mutation.Enabled {
+				reg.Register(mutation.New())
+			}
+			if an.DiffFuzz.Enabled {
+				reg.Register(difffuzz.New())
 			}
 		}
 	}
@@ -210,30 +250,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		}
 	}
 
-	// 4. LLM + Skeptic.
-	var metered *llm.Metered
-	pipe := &verifier.Pipeline{Workers: cfg.Review.MaxWorkers, Trace: rec}
-	if !opt.NoLLM {
-		provider := opt.Provider
-		if provider == nil {
-			provider, err = llm.FromConfig(cfg.LLM, getenv)
-		}
-		switch {
-		case err == nil:
-			metered = llm.NewMetered(provider, cfg.LLM.MaxCostUSD, rec)
-			rc.LLM = metered
-			pipe.Skeptic = &verifier.Skeptic{
-				LLM: metered, Repo: verifier.RepoFS{Root: repo}, MaxTurns: cfg.Review.SkepticMaxTurns,
-				Tier: llm.TierStrong, Trace: rec,
-			}
-		case errors.Is(err, llm.ErrNoCredentials):
-			fmt.Fprintf(logw, "litmus: warning: Skeptic disabled (%v); OBSERVED findings are reported unverified\n", err)
-			rec.Record("setup", "llm", "skeptic disabled", 0, map[string]any{"reason": err.Error()})
-		default:
-			return res, err
-		}
-	}
-
+	// 5. Skeptic, ranking, cap.
 	kept, dropped, err := pipe.Verify(ctx, raw, cfg.Review.MaxComments)
 	if err != nil {
 		return res, fmt.Errorf("review: verify: %w", err)
@@ -258,7 +275,9 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 
 // deterministicAnalyzers may stamp GradeObserved/GradeProven. Any other
 // analyzer (e.g. an LLM-backed one) emitting those grades is a bug.
-var deterministicAnalyzers = map[string]bool{invariants.Name: true, openpr.Name: true}
+var deterministicAnalyzers = map[string]bool{
+	invariants.Name: true, openpr.Name: true, mutation.Name: true, difffuzz.Name: true,
+}
 
 func runAnalyzers(ctx context.Context, as []analyzer.Analyzer, rc *analyzer.ReviewContext, report *core.ReviewReport) []core.Finding {
 	type out struct {

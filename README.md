@@ -31,6 +31,13 @@ Treat other local branches as open PRs: Litmus merges each into your branch in a
 go run ./cmd/litmus check --repo . --base main --head HEAD --merge-base --open-prs feature-a,feature-b
 ```
 
+### Mutation testing and differential fuzzing
+When you review a branch (not `--files`), two analyzers run the target repo's code in throwaway worktrees. The env is scrubbed and each run gets its own process group:
+- **`mutation`** breaks your changed lines one at a time, for example `>=` → `>`, a negated condition, a deleted guard or a dropped `await`, then runs the related tests (vitest, jest or `node --test`). A mutant the tests don't catch is reported as `PROVEN`. With an LLM key, Litmus drafts a test that catches it, and attaches it only after seeing it pass on your code and fail on the mutant.
+- **`difffuzz`** calls each changed exported function on base and on head with the same type-directed edge cases. If head throws, or returns `NaN`, `undefined` or an invalid date, where base returned a valid value, the input is shrunk to a minimal counterexample and reported as `PROVEN`.
+
+See the [`weak-tests`](./evals/traps/weak-tests) and [`edge-crash`](./evals/traps/edge-crash) traps for examples.
+
 ### On GitHub pull requests
 Add a workflow to the repository you want reviewed; it calls the reusable [`litmus.yml`](./.github/workflows/litmus.yml):
 ```yaml

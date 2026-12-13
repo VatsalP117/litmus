@@ -85,6 +85,9 @@ Capabilities are declared explicitly so analyzers gracefully skip if a language 
 - `CapTest` — run related tests (`vitest run --related`, `jest --findRelatedTests`).
 - `CapMutate` — generate syntactically valid AST mutants scoped strictly to changed lines.
 - `CapExecSnippet` — run a temporary generated test/fuzz file inside a worktree and capture structured stdout/stderr/exit code.
+- *(Amended in Phase 3)* **Plugin plans, core executes.** `CapTest` and `CapExecSnippet` are implemented as two plan methods, `test_plan` (`{command[], test_files[], runner}`) and `exec_plan` (`{file, command[]}`); the plugin never spawns target-repo code itself. The Go bridge runs every plan through the sandbox runner (§5) in the worktree, with `CI=true NODE_ENV=test`. `test_plan` picks vitest (`related --run`) or jest (`--findRelatedTests`) when installed in the worktree, else `node --test` with TAP output over test files reaching the changed files through relative imports. An empty `command` means "no related tests" (reported as passed with no `test_files`). Snippet files must be worktree-local (`filepath.IsLocal`) and are deleted after the run. TypeScript sources run under Node through a loader shipped with the plugin (`--import dist/register.js`), which transpiles with the plugin's own `typescript` so target repos need no build step.
+- *(Amended in Phase 3)* `CapMutate` takes `repo_root` (the worktree) plus `file` and `changed_lines`, and returns mutants with the full `patched_src`. `plugins/lang-ts` operators, in priority order: `delete_guard` (an `if` that always exits, with no `else`), `negate_condition`, `flip_comparison` (`>`↔`>=`, `<`↔`<=`, `==`↔`!=`), `swap_logical` (`&&`↔`||`), `invert_bool`, `drop_await`. Logging calls, test files and `.d.ts` are skipped; every mutant must parse.
+- *(Amended in Phase 3)* New `CapFuzz` (Go: `lang.Fuzzer`), two methods: `fuzz_seeds` reads a function's declared parameter types and returns `{params[], inputs[][]}`. The inputs are deterministic, type-directed edge cases: numeric boundaries, `NaN`, `±Infinity`, `-0`, `""`, Unicode/RTL, empty and singleton arrays, invalid and leap-year dates, union and literal members, object fields, and `undefined` for optional params. Each param is varied in turn, then seeded random combinations fill the rest. `fuzz_harness` returns an ES module that imports the function by absolute URL, calls it once per input (async results time out after 2s), and prints one `LITMUS_FUZZ {"i","ok","value"|"error":{name,message},"display"}` line per input, or `{"fatal"}`. Values use **tagged JSON**: plain JSON plus `{"$litmus":"NaN"|"Infinity"|"-Infinity"|"-0"|"undefined"}`, `{"$litmus":"date","iso":…|"invalid"}` and `{"$litmus":"bigint","value":…}`. Outputs may also carry `function`, `symbol`, `cycle`, `error`, `map` and `set` tags. `plugins/lang-ts` capabilities are now `detect, symbols, typecheck, test, mutate, exec_snippet, fuzz`.
 
 ### 3.3 External Plugin Wire Protocol (NDJSON over stdio)
 Used by `plugins/lang-ts` and any future external language or analyzer plugin:
@@ -130,6 +133,12 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
   3. Cap at `max_mutants` (default `15`), execute in a bounded worktree worker pool (`max_workers: 2`, `timeout_sec: 30` per mutant).
   4. Any mutant where tests **still pass** (`exit_code == 0`) → stamp **`GradeProven`**.
   5. Ask strong LLM to draft a minimal missing unit test that kills the mutant; optionally verify the generated test fails on the mutant and passes on `HEAD` before attaching it as a `Suggestion`.
+- *(Amended in Phase 3)* Semantics as implemented (`internal/analyzer/mutation`):
+  - The baseline runs once on a `HEAD` worktree with `4 × timeout_sec`. With no related test files, mutation is skipped and traced: "tests still pass" proves nothing when no test exercises the file.
+  - Mutants are spread round-robin across changed files. Each pool worker owns one worktree and writes the mutant in, then restores the original afterwards.
+  - A mutant **survives** only if the run exits 0, does not time out, and ran at least one test file. Timeouts count as killed.
+  - Generated killing tests are **always** verified, not optionally. Each is written next to an existing related test as `litmus-kill-<id>.test.ts`, and must run and pass on `HEAD` and fail, without timing out, on the mutant. Only then is it attached as the `Suggestion`. Rejections are traced.
+  - Config additions: `analyzers.mutation.generate_tests` (default `true`) and `analyzers.mutation.max_test_suggestions` (default `3`).
 
 ### Priority 4: `difffuzz` — `base` vs `head` Differential Fuzzing
 - **Requires:** `[CapSymbols, CapExecSnippet]`
@@ -138,6 +147,12 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
   2. Read exact TS parameter types; ask fast LLM to generate `inputs_per_fn` (default `30`) adversarial edge-case inputs (`""`, `0`, `-1`, `NaN`, `Infinity`, empty arrays, Unicode/RTL, DST/leap-year dates, boundary ints).
   3. Run the identical input batch against both `base` worktree and `head` worktree via `ExecSnippet`.
   4. Compare return values and thrown errors. Any new crash/throw or unintended divergence → shrink to minimal failing input → stamp **`GradeProven`**.
+- *(Amended in Phase 3)* As implemented (`internal/analyzer/difffuzz`, also requires `CapFuzz`):
+  - `base` is `merge-base(base_ref, HEAD)`. Only modified files are considered; new, deleted and renamed files are skipped. Targets must exist on `base` with the same name.
+  - Inputs are the adapter's `fuzz_seeds`, plus up to 10 fast-LLM inputs when a model is configured. LLM inputs are treated as data; every grade still comes from execution.
+  - Only two outcomes are **reported**: `head` throws where `base` returned (`crash`, high severity), or `head` returns an invalid value (`NaN`, `undefined`, invalid `Date`) where `base` returned a valid one (`invalid`, medium). Plain value divergences are often the point of the PR, so they are traced, not reported. Hangs and harness timeouts are not attributed.
+  - Shrinking is greedy, at most 24 rounds of 48 candidates, preferring shorter encodings and then smaller magnitudes. The finding body shows the shrunk call (e.g. `sparkline([-2])`), the original input, and both outcomes.
+  - Config addition: `analyzers.difffuzz.timeout_sec` (default `30`) per harness run.
 
 ### Always-On Core: `llmreview` + `verifier` (Skeptic / Defense Attorney)
 - `llmreview` runs a custom Go tool-calling loop (max `6` turns) with read-only tools: `read_file`, `find_references`, `git_blame`, `read_pkg_types` (reads installed `.d.ts` from `node_modules`). All output is forced to **`GradeInferred`**.
@@ -156,6 +171,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 2. **Process-Group Cleanup:** All child processes use `SysProcAttr{Setpgid: true}` so timeouts kill the entire process tree (`-pid`) with zero zombie Node processes.
 3. **Worktree Isolation:** All experiments (`base`, `head`, open-PR merges, mutants) run in ephemeral `git worktree` directories under OS temp dir, symlinking `node_modules` read-only where safe, and cleaned up via `defer` + `git worktree prune`.
    - *(Amended in Phase 2)* `internal/git.Pool` bounds live worktrees to `review.max_workers`. Worktree git commands run with hooks disabled (`core.hooksPath=/dev/null`), `GIT_LFS_SKIP_SMUDGE=1`, no system config, a scrubbed env and their own process group. `node_modules` (of the reviewed dir and the repo root) is shared by symlink—not enforced read-only; only in-process type checking reads it in Phase 2—and the symlink is unlinked before a worktree is removed so cleanup can never reach the real directory.
+   - *(Amended in Phase 3)* The sandbox runner (`internal/sandbox`) caps captured stdout/stderr at 4 MiB each (`Truncated` is set when hit) and uses `WaitDelay` so an orphaned grandchild holding a pipe cannot hang a run. It kills the process group on timeout and again after the leader exits. A timeout returns exit code `-1` with no error; cancellation returns an error. Phase 3 runs target tests and fuzz harnesses in worktrees whose `node_modules` is still a symlink to the real directory, so a test that writes into `node_modules` (e.g. a cache) writes into the user's copy. Making that copy-on-write or read-only remains open.
 4. **Budget Guardrails:** Hard `max_cost_usd` per run (default `0.25`) enforced inside the `LLMProvider` wrapper; once reached, remaining LLM calls short-circuit gracefully while deterministic `GradeProven` findings still publish.
    - *(Amended in Phase 1)* The cap is enforced by **reservation**: before each call the wrapper reserves a worst-case cost (all input at the cache-write rate + full `max_tokens` of output) and refuses the call if it would cross the cap, so actual spend can never exceed `max_cost_usd`. Models without a known price are billed at a deliberately pessimistic rate.
 
@@ -170,6 +186,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 - **Tiered Routing:**
   - `fast_model`: fuzz seed generation, triage summary, deduplication helpers.
   - `strong_model`: Skeptic cross-examination, `llmreview` deep pass, verified test/fix suggestions.
+- *(Amended in Phase 3)* The LLM provider and budget are set up **before** analyzers run, so `mutation` (killing tests, strong tier) and `difffuzz` (seed inputs, fast tier) share the run's single `max_cost_usd` cap with the Skeptic. Without a key, both analyzers still run deterministically.
 
 ---
 
