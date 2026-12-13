@@ -1,0 +1,150 @@
+# Reusable Litmus PR review workflow.
+#
+# Call it from a repository's own workflow:
+#
+#   on:
+#     pull_request:
+#       types: [opened, synchronize, reopened, ready_for_review]
+#   jobs:
+#     litmus:
+#       uses: VatsalP117/litmus/.github/workflows/litmus.yml@main
+#       permissions:
+#         contents: read
+#         pull-requests: write
+#       secrets:
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: enables the Skeptic
+#
+# Litmus posts one review (event COMMENT, never approve/request changes) with
+# an evidence summary card and inline comments on the PR diff, and uploads
+# .litmus/trace.json as an artifact. Use the `pull_request` trigger, not
+# `pull_request_target`: PRs from forks get a read-only token and no secrets,
+# so they are skipped by default.
+name: Litmus review
+
+on:
+  workflow_call:
+    inputs:
+      litmus-repository:
+        description: Repository to build Litmus from.
+        type: string
+        default: VatsalP117/litmus
+      litmus-ref:
+        description: Git ref of Litmus to build.
+        type: string
+        default: main
+      working-directory:
+        description: Directory of the project to review, relative to the repository root.
+        type: string
+        default: "."
+      install-dependencies:
+        description: Install the project's dependencies (with lifecycle scripts disabled) so type declarations resolve.
+        type: boolean
+        default: true
+      no-llm:
+        description: Skip the LLM Skeptic even if a key is provided.
+        type: boolean
+        default: false
+      review-forks:
+        description: Also run on PRs from forks (posting needs a token with pull-requests write).
+        type: boolean
+        default: false
+      go-version:
+        type: string
+        default: "1.25"
+      node-version:
+        type: string
+        default: "22"
+      timeout-minutes:
+        type: number
+        default: 20
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      OPENAI_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: Litmus
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    if: >-
+      github.event.pull_request != null &&
+      !github.event.pull_request.draft &&
+      (inputs.review-forks || github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      WORKDIR: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out the pull request (full history)
+        uses: actions/checkout@v4
+        with:
+          path: target
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check out Litmus
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.litmus-repository }}
+          ref: ${{ inputs.litmus-ref }}
+          path: _litmus
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: _litmus/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Build Litmus and the TypeScript adapter
+        working-directory: _litmus
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/litmus" ./cmd/litmus
+          cd plugins/lang-ts && npm ci --no-audit --no-fund && npm run build
+
+      # No secrets in this step's environment, and lifecycle scripts are off:
+      # dependency installation must not run PR-controlled code.
+      - name: Install project dependencies (scripts disabled)
+        if: inputs.install-dependencies
+        continue-on-error: true
+        working-directory: target
+        run: |
+          cd "$WORKDIR"
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          elif [ -f pnpm-lock.yaml ]; then
+            corepack enable && pnpm install --frozen-lockfile --ignore-scripts
+          elif [ -f yarn.lock ]; then
+            corepack enable && yarn install --frozen-lockfile --ignore-scripts
+          else
+            echo "No lockfile; skipping dependency install."
+          fi
+
+      - name: Litmus review
+        working-directory: target
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LITMUS_LANG_TS: ${{ github.workspace }}/_litmus/plugins/lang-ts/dist/index.js
+          NO_LLM: ${{ inputs.no-llm }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          args=(review --repo "$WORKDIR" --pr "$PR_NUMBER")
+          if [ "$NO_LLM" = "true" ]; then args+=(--no-llm); fi
+          "$RUNNER_TEMP/litmus" "${args[@]}"
+
+      - name: Upload trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: litmus-trace-${{ github.event.pull_request.number }}
+          path: target/${{ inputs.working-directory }}/.litmus/trace.json
+          if-no-files-found: ignore

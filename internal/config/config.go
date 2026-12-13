@@ -56,6 +56,8 @@ type InvariantsConfig struct {
 type OpenPRConfig struct {
 	Enabled    bool `json:"enabled" yaml:"enabled"`
 	MaxOpenPRs int  `json:"max_open_prs" yaml:"max_open_prs"`
+	// TimeoutSec bounds each typecheck of a worktree.
+	TimeoutSec int `json:"timeout_sec" yaml:"timeout_sec"`
 }
 
 type MutationConfig struct {
@@ -95,7 +97,7 @@ func Default() Config {
 		},
 		Analyzers: AnalyzersConfig{
 			Invariants: InvariantsConfig{Enabled: true, MinSupport: 4, MinConfidence: 0.85},
-			OpenPR:     OpenPRConfig{Enabled: true, MaxOpenPRs: 8},
+			OpenPR:     OpenPRConfig{Enabled: true, MaxOpenPRs: 8, TimeoutSec: 120},
 			Mutation:   MutationConfig{Enabled: true, MaxMutants: 15, TimeoutSec: 30},
 			DiffFuzz:   DiffFuzzConfig{Enabled: true, MaxFunctions: 5, InputsPerFn: 30},
 			LLMReview:  LLMReviewConfig{Enabled: true, MaxToolTurns: 6},
@@ -175,6 +177,9 @@ func (c Config) Validate() error {
 	}
 	if inv.MinConfidence <= 0 || inv.MinConfidence > 1 {
 		errs = append(errs, fmt.Errorf("analyzers.invariants.min_confidence must be in (0, 1], got %v", inv.MinConfidence))
+	}
+	if op := c.Analyzers.OpenPR; op.MaxOpenPRs < 0 || op.TimeoutSec < 1 {
+		errs = append(errs, fmt.Errorf("analyzers.openpr: max_open_prs must be >= 0 and timeout_sec >= 1, got %d and %d", op.MaxOpenPRs, op.TimeoutSec))
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("config: invalid: %w", errors.Join(errs...))

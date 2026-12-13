@@ -3,7 +3,9 @@ import { spawn } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { detect, extractSymbols, resolveInRepo, symbols } from "./handlers.js";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import { detect, extractSymbols, resolveInRepo, symbols, typecheck } from "./handlers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const trap = path.resolve(here, "../../../evals/traps/missing-auth");
@@ -102,8 +104,53 @@ test("stdio protocol round trip", async () => {
 
   const frames = lines.map((l) => JSON.parse(l));
   assert.equal(frames.length, 3);
-  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols"] } });
+  assert.deepEqual(frames[0], { id: "1", ok: true, result: { name: "typescript", capabilities: ["detect", "symbols", "typecheck"] } });
   assert.equal(frames[1].ok, false);
   assert.equal(frames[2].id, "3");
   assert.match(frames[2].error, /unsupported method/);
+});
+
+function tmpProject(files: Record<string, string>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "litmus-tc-"));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  return dir;
+}
+
+const TSCONFIG = JSON.stringify({
+  compilerOptions: { strict: true, target: "ES2022", module: "ES2022", moduleResolution: "Bundler", lib: ["ES2022"], types: [] },
+  include: ["src"],
+});
+
+test("typecheck: clean project passes", () => {
+  const dir = tmpProject({ "tsconfig.json": TSCONFIG, "src/a.ts": "export const x: number = 1;\n" });
+  const res = typecheck({ worktree: dir });
+  assert.equal(res.passed, true, res.output);
+  assert.deepEqual(res.diagnostics, []);
+});
+
+test("typecheck: structured diagnostics with related locations", () => {
+  const dir = tmpProject({
+    "tsconfig.json": TSCONFIG,
+    "src/money.ts": "export function fmt(cents: number, currency: string): string {\n  return currency + cents;\n}\n",
+    "src/use.ts": 'import { fmt } from "./money";\n\nexport const s = fmt(1);\n',
+  });
+  const res = typecheck({ worktree: dir });
+  assert.equal(res.passed, false);
+  assert.equal(res.diagnostics.length, 1);
+  const d = res.diagnostics[0]!;
+  assert.equal(d.code, 2554);
+  assert.equal(d.file, "src/use.ts");
+  assert.equal(d.line, 3);
+  assert.equal(d.column, 18);
+  assert.deepEqual(d.related?.map((r) => [r.file, r.line]), [["src/money.ts", 1]]);
+  assert.match(res.output, /^src\/use\.ts\(3,18\): error TS2554: Expected 2 arguments, but got 1\.$/);
+});
+
+test("typecheck: requires the worktree's own tsconfig", () => {
+  const dir = tmpProject({ "src/a.ts": "export {};\n" });
+  assert.throws(() => typecheck({ worktree: dir }), /no tsconfig\.json/);
+  assert.throws(() => typecheck({ worktree: "relative/dir" }), /absolute/);
 });

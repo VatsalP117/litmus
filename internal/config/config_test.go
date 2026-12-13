@@ -53,6 +53,8 @@ func TestParse(t *testing.T) {
 		{name: "unknown key rejected", yaml: "analyzers:\n  invariants:\n    min_suport: 3\n", wantErr: "min_suport"},
 		{name: "bad provider", yaml: "llm:\n  default_provider: gpt\n", wantErr: "default_provider"},
 		{name: "bad confidence", yaml: "analyzers:\n  invariants:\n    min_confidence: 1.5\n", wantErr: "min_confidence"},
+		{name: "bad openpr timeout", yaml: "analyzers:\n  openpr:\n    timeout_sec: 0\n", wantErr: "openpr"},
+		{name: "negative open PRs", yaml: "analyzers:\n  openpr:\n    max_open_prs: -1\n", wantErr: "max_open_prs"},
 		{name: "negative budget", yaml: "llm:\n  max_cost_usd: -1\n", wantErr: "max_cost_usd"},
 	}
 	for _, tt := range tests {

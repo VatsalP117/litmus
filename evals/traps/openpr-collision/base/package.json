@@ -1,0 +1,6 @@
+{
+  "name": "openpr-collision-trap",
+  "private": true,
+  "type": "module",
+  "devDependencies": { "typescript": "^5.7.0" }
+}

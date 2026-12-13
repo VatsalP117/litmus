@@ -25,4 +25,27 @@ go run ./cmd/litmus check --repo ./evals/traps/missing-auth --files src/routes/r
 
 Each run writes `.litmus/trace.json` (analyzer timings, every LLM call with tokens and cost, Skeptic verdicts and rejection reasons).
 
+### Open-PR collision check (local)
+Treat other local branches as open PRs: Litmus merges each into your branch in a throwaway `git worktree` and typechecks the result. A clean merge that fails to typecheck with errors neither branch has alone is reported as `PROVEN`.
+```bash
+go run ./cmd/litmus check --repo . --base main --head HEAD --merge-base --open-prs feature-a,feature-b
+```
+
+### On GitHub pull requests
+Add a workflow to the repository you want reviewed; it calls the reusable [`litmus.yml`](./.github/workflows/litmus.yml):
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+jobs:
+  litmus:
+    uses: VatsalP117/litmus/.github/workflows/litmus.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # optional: enables the Skeptic
+```
+Litmus posts a single `COMMENT` review: a 10-line evidence card, inline comments on the diff (with ```` ```suggestion ```` blocks for verified patches), and everything else in the review body. Re-runs on the same commit post nothing twice. To preview without posting: `litmus review --pr 12 --dry-run` (with `GITHUB_REPOSITORY` and, for private repos, `GITHUB_TOKEN` set).
+
 See [SPEC.md](./SPEC.md) for full architecture and roadmap, and [CLAUDE.md](./CLAUDE.md) for agentic development rules.

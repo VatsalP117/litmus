@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/vatsalpatel/litmus/internal/core"
 )
@@ -43,7 +44,7 @@ func (p *TerminalPublisher) Publish(_ context.Context, report *core.ReviewReport
 		}
 		fmt.Fprintf(p.Out, "   %s\n", f.Body)
 		if f.Proof != "" {
-			fmt.Fprintf(p.Out, "   Proof: %s\n", f.Proof)
+			fmt.Fprintf(p.Out, "   Proof: %s\n", strings.ReplaceAll(f.Proof, "\n", "\n          "))
 		}
 		if f.Suggestion != "" {
 			fmt.Fprintf(p.Out, "   Suggestion: %s\n", f.Suggestion)

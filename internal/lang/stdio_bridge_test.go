@@ -35,7 +35,9 @@ func runFakePlugin(mode string) {
 		}
 		switch {
 		case mode == "hang" && req.Method != "capabilities":
-			select {} // never answer
+			// Never answer. (A bare `select {}` would trip the runtime deadlock
+			// detector and exit the fake plugin, racing the caller's timeout.)
+			time.Sleep(time.Hour)
 		case req.Method == "capabilities":
 			_ = out.Encode(WireResponse{ID: req.ID, OK: true, Result: map[string]any{
 				"name": "fake", "capabilities": []string{"detect", "symbols", "symbols"}}})

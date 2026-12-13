@@ -21,6 +21,7 @@ analyzers:
   openpr:
     enabled: true
     max_open_prs: 8
+    timeout_sec: 120          # per typecheck of a speculative merge
   mutation:
     enabled: true
     max_mutants: 15
