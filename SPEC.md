@@ -91,6 +91,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 - Request: `{"id":"1","method":"symbols","params":{...}}`
 - Response: `{"id":"1","ok":true,"result":{...}}` or `{"id":"1","ok":false,"error":"..."}`
 - `stderr` is forwarded to the Litmus debug/trace log, never parsed as protocol frames.
+- *(Amended in Phase 1)* Handshake: the first request is `capabilities` → `{"name", "capabilities": [...]}`; adapters declare only what they implement (`plugins/lang-ts` currently: `detect`, `symbols`). The plugin process runs in its own process group with a scrubbed env.
 
 ---
 
@@ -105,6 +106,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
      - Required option keys passed to common helpers (e.g., `httpClient.get(url, { timeout })`).
      - Resource cleanup pairs (`acquire` → `release` inside `finally`).
   3. Pure Go statistical check: flag any pattern present in `>= min_support` siblings (default `4`) with `>= min_confidence` frequency (default `0.85`) that is missing from the PR's new/modified function.
+     - *(Amended in Phase 1)* The sibling baseline contains **pre-existing exported functions only**: every file changed by the PR is excluded, so a PR cannot dilute (or establish) the invariant it is checked against. Guards are calls made by top-level statements before a function's first `return`/`throw`; a guard deviation subsumes the plain-call deviation for the same name.
   4. Stamp **`GradeObserved`** with exact ratio proof (`9/10 sibling routes in src/routes/billing/`).
   5. Pass to Skeptic LLM to drop legitimate intentional exceptions (e.g., `/health` or `/webhooks/public` skipping user auth).
 
@@ -138,6 +140,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 ### Always-On Core: `llmreview` + `verifier` (Skeptic / Defense Attorney)
 - `llmreview` runs a custom Go tool-calling loop (max `6` turns) with read-only tools: `read_file`, `find_references`, `git_blame`, `read_pkg_types` (reads installed `.d.ts` from `node_modules`). All output is forced to **`GradeInferred`**.
 - `verifier` deduplicates findings by `(file, line-range)`, sends `GradeObserved` & `GradeInferred` findings to the **Skeptic** (whose explicit goal is to refute false positives using repo tools), ranks `GradeProven > GradeObserved > GradeInferred` then by severity/confidence, and enforces `max_comments` (default `5`).
+- *(Amended in Phase 1)* Skeptic contract: it returns only `{"verdict":"keep"|"drop","reason","evidence"}` and can never change a grade. Its tools (`read_file`, `list_dir`, `grep`) are in-process, read-only and confined to the repo root (symlink escapes refused). Failure policy: if the Skeptic cannot run (no credentials, budget exhausted, error, unparsable answer), `GradeObserved` findings are **kept and marked unverified** (the deterministic evidence stands) while `GradeInferred` findings are **dropped** (fail closed). Every drop is recorded in `.litmus/trace.json` with its reason.
 
 ### Phase 5 Bonus: `aislop` — AI-Slop & Test-Gaming Detector
 - Flags weakened assertions / added `.skip` / over-broad `catch` blocks / reinvented repo utilities / hallucinated library flags checked against installed `.d.ts`.
@@ -150,6 +153,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 2. **Process-Group Cleanup:** All child processes use `SysProcAttr{Setpgid: true}` so timeouts kill the entire process tree (`-pid`) with zero zombie Node processes.
 3. **Worktree Isolation:** All experiments (`base`, `head`, open-PR merges, mutants) run in ephemeral `git worktree` directories under OS temp dir, symlinking `node_modules` read-only where safe, and cleaned up via `defer` + `git worktree prune`.
 4. **Budget Guardrails:** Hard `max_cost_usd` per run (default `0.25`) enforced inside the `LLMProvider` wrapper; once reached, remaining LLM calls short-circuit gracefully while deterministic `GradeProven` findings still publish.
+   - *(Amended in Phase 1)* The cap is enforced by **reservation**: before each call the wrapper reserves a worst-case cost (all input at the cache-write rate + full `max_tokens` of output) and refuses the call if it would cross the cap, so actual spend can never exceed `max_cost_usd`. Models without a known price are billed at a deliberately pessimistic rate.
 
 ---
 
@@ -158,6 +162,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 - **`LLMProvider` interface (`internal/llm/provider.go`):**
   - `anthropic.go`: Native Anthropic Messages API with `cache_control` prompt caching + tool use.
   - `openai_compat.go`: Standard `/v1/chat/completions` client supporting OpenAI, OpenRouter, Gemini OpenAI-compat endpoint, and local Ollama via configurable `base_url`.
+- *(Amended in Phase 1)* Config additions: `llm.api_key_env` (env var holding the key; keys are never read from YAML), `llm.base_url` now applies to either provider, `review.skeptic_max_turns` (default `6`). Unknown YAML keys are rejected.
 - **Tiered Routing:**
   - `fast_model`: fuzz seed generation, triage summary, deduplication helpers.
   - `strong_model`: Skeptic cross-examination, `llmreview` deep pass, verified test/fix suggestions.

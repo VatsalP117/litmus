@@ -1,7 +1,8 @@
 # Litmus configuration (see SPEC.md for full schema)
 llm:
   default_provider: anthropic # anthropic | openai_compat
-  base_url: ""                # optional custom base URL for openai_compat
+  base_url: ""                # optional endpoint override (either provider); e.g. http://localhost:11434/v1 for Ollama
+  api_key_env: ""             # optional; env var holding the key (default ANTHROPIC_API_KEY / OPENAI_API_KEY)
   fast_model: claude-haiku-4-5
   strong_model: claude-sonnet-4-6
   max_cost_usd: 0.25
@@ -10,6 +11,7 @@ review:
   max_comments: 5
   max_workers: 2              # safe default for 4 GB VMs and GitHub Actions
   trace_path: .litmus/trace.json
+  skeptic_max_turns: 6        # tool-calling turn cap per Skeptic cross-examination
 
 analyzers:
   invariants:

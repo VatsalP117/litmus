@@ -1,0 +1,9 @@
+{
+  "name": "missing-auth",
+  "description": "Phase 1 oracle. The PR adds pr_files on top of a base commit containing every other file.",
+  "pr_files": ["src/routes/refund.ts", "src/routes/health.ts"],
+  "expect": {
+    "kept": [{ "file": "src/routes/refund.ts", "analyzer": "invariants", "grade": "OBSERVED" }],
+    "dropped_by_skeptic": ["src/routes/health.ts"]
+  }
+}

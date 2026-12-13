@@ -23,8 +23,8 @@ Read `SPEC.md` first before making architectural decisions. `SPEC.md` is the sou
 CGO_ENABLED=0 go build ./...
 go test -race ./...
 
-# Run local CLI
-go run ./cmd/litmus check --repo ./evals/traps/missing-auth
+# Run local CLI (build plugins/lang-ts first; without ANTHROPIC_API_KEY the Skeptic is skipped)
+go run ./cmd/litmus check --repo ./evals/traps/missing-auth --files src/routes/refund.ts,src/routes/health.ts
 
 # TypeScript language adapter plugin
 cd plugins/lang-ts && npm install && npm test

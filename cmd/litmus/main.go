@@ -5,12 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 
-	"github.com/vatsalpatel/litmus/internal/config"
-	"github.com/vatsalpatel/litmus/internal/core"
 	"github.com/vatsalpatel/litmus/internal/publisher"
-	"github.com/vatsalpatel/litmus/internal/trace"
+	"github.com/vatsalpatel/litmus/internal/review"
 )
 
 const version = "0.1.0-dev"
@@ -43,36 +44,52 @@ func main() {
 
 func runCheck(args []string) {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
-	repo := fs.String("repo", ".", "Path to git repository")
+	repo := fs.String("repo", ".", "Path to the repository (or a subdirectory of one)")
 	base := fs.String("base", "main", "Base git ref to diff against")
 	head := fs.String("head", "HEAD", "Head git ref to review")
+	files := fs.String("files", "", "Comma-separated repo-relative files to review as newly added (skips git diff)")
+	cfgPath := fs.String("config", "", "Config file (default <repo>/.litmus.yaml)")
+	tracePath := fs.String("trace", "", "Trace output path (default review.trace_path inside --repo)")
+	noLLM := fs.Bool("no-llm", false, "Skip the LLM Skeptic; OBSERVED findings are reported unverified")
+	timeout := fs.Duration("timeout", 10*time.Minute, "Overall run timeout")
 	_ = fs.Parse(args)
 
-	cfg := config.Default()
-	rec := trace.NewRecorder()
-	start := time.Now()
-	rec.Record("setup", "cli", "initialized local check", 0, map[string]any{
-		"repo": *repo,
-		"base": *base,
-		"head": *head,
-	})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
 
-	// Phase 1 starter scaffold: wire diff parser, plugins/lang-ts, invariants, and Skeptic here.
-	report := &core.ReviewReport{
-		RepoRoot: *repo,
-		BaseRef:  *base,
-		HeadRef:  *head,
-		Stats: core.ReviewStats{
-			Duration: time.Since(start),
-		},
+	var fileList []string
+	for _, f := range strings.Split(*files, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			fileList = append(fileList, f)
+		}
+	}
+
+	res, err := review.Run(ctx, review.Options{
+		RepoDir:    *repo,
+		Base:       *base,
+		Head:       *head,
+		Files:      fileList,
+		ConfigPath: *cfgPath,
+		TracePath:  *tracePath,
+		NoLLM:      *noLLM,
+		Log:        os.Stderr,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "litmus check: %v\n", err)
+		if res != nil {
+			fmt.Fprintf(os.Stderr, "trace: %s\n", res.TracePath)
+		}
+		os.Exit(1)
 	}
 
 	pub := publisher.NewTerminalPublisher(os.Stdout)
-	if err := pub.Publish(context.Background(), report); err != nil {
+	if err := pub.Publish(ctx, res.Report); err != nil {
 		fmt.Fprintf(os.Stderr, "publish error: %v\n", err)
 		os.Exit(1)
 	}
-	_ = cfg
+	fmt.Fprintf(os.Stdout, "\nTrace: %s\n", res.TracePath)
 }
 
 func printUsage() {
@@ -80,8 +97,14 @@ func printUsage() {
 
 Usage:
   litmus check  [--repo PATH] [--base REF] [--head REF]   Run local review on a branch diff
+                [--files a.ts,b.ts] [--no-llm] [--config FILE] [--trace FILE]
   litmus review --pr NUMBER                               Review a GitHub PR (Phase 2)
   litmus eval   [--suite PATH]                            Run offline eval benchmark (Phase 4)
   litmus version                                          Print version
+
+LLM credentials are read from the environment (ANTHROPIC_API_KEY, or
+OPENAI_API_KEY for openai_compat; override with llm.api_key_env). Without a key
+the Skeptic is skipped and OBSERVED findings are reported unverified.
+The TypeScript adapter is found at plugins/lang-ts/dist/index.js (or $LITMUS_LANG_TS).
 `)
 }

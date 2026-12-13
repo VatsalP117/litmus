@@ -21,13 +21,20 @@ type Event struct {
 
 // Recorder safely accumulates structured execution traces across concurrent plugins.
 type Recorder struct {
-	mu        sync.Mutex
-	StartedAt time.Time `json:"started_at"`
-	Events    []Event   `json:"events"`
+	mu         sync.Mutex
+	Version    int            `json:"version"`
+	StartedAt  time.Time      `json:"started_at"`
+	FinishedAt time.Time      `json:"finished_at,omitempty"`
+	Summary    map[string]any `json:"summary,omitempty"`
+	Events     []Event        `json:"events"`
 }
+
+// SchemaVersion identifies the trace.json layout.
+const SchemaVersion = 1
 
 func NewRecorder() *Recorder {
 	return &Recorder{
+		Version:   SchemaVersion,
 		StartedAt: time.Now().UTC(),
 		Events:    make([]Event, 0, 32),
 	}
@@ -44,6 +51,24 @@ func (r *Recorder) Record(stage, component, message string, dur time.Duration, m
 		Duration:  dur,
 		Meta:      meta,
 	})
+}
+
+// SetSummary stores a top-level summary value (e.g. the final report or the
+// Skeptic's rejections) alongside the event log.
+func (r *Recorder) SetSummary(key string, value any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Summary == nil {
+		r.Summary = make(map[string]any)
+	}
+	r.Summary[key] = value
+}
+
+// Finish stamps the end time.
+func (r *Recorder) Finish() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.FinishedAt = time.Now().UTC()
 }
 
 func (r *Recorder) WriteFile(path string) error {

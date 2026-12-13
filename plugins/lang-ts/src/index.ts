@@ -2,11 +2,12 @@
  * Litmus TypeScript LanguageAdapter (NDJSON over stdio).
  *
  * Protocol (see SPEC.md Section 3.3):
- *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols"|"mutate","params":{...}}
- *   stdout -> {"id":"1","ok":true,"result":{...}}
+ *   stdin  -> {"id":"1","method":"capabilities"|"detect"|"symbols","params":{...}}
+ *   stdout -> {"id":"1","ok":true,"result":{...}} | {"id":"1","ok":false,"error":"..."}
  *   stderr -> debug logs only (never protocol frames)
  */
 import * as readline from "node:readline";
+import { CAPABILITIES, detect, symbols, type SymbolsParams } from "./handlers.js";
 
 interface WireRequest {
   id: string;
@@ -21,30 +22,42 @@ interface WireResponse {
   error?: string;
 }
 
-const CAPABILITIES = ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet"];
-
-async function handleRequest(req: WireRequest): Promise<WireResponse> {
-  switch (req.method) {
-    case "capabilities":
-      return { id: req.id, ok: true, result: { name: "typescript", capabilities: CAPABILITIES } };
-    default:
-      return {
-        id: req.id,
-        ok: false,
-        error: `method ${req.method} not yet implemented (Phase 1 deliverable — see SPEC.md)`,
-      };
+export function handleRequest(req: WireRequest): WireResponse {
+  try {
+    switch (req.method) {
+      case "capabilities":
+        return { id: req.id, ok: true, result: { name: "typescript", capabilities: CAPABILITIES } };
+      case "detect":
+        return { id: req.id, ok: true, result: detect((req.params ?? {}) as { repo_root?: string }) };
+      case "symbols":
+        return { id: req.id, ok: true, result: symbols((req.params ?? {}) as unknown as SymbolsParams) };
+      default:
+        return { id: req.id, ok: false, error: `unsupported method ${JSON.stringify(req.method)}` };
+    }
+  } catch (err) {
+    return { id: req.id, ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("line", async (line) => {
-  if (!line.trim()) return;
-  try {
-    const req = JSON.parse(line) as WireRequest;
-    const res = await handleRequest(req);
+function main(): void {
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on("line", (line) => {
+    if (!line.trim()) return;
+    let res: WireResponse;
+    try {
+      const req = JSON.parse(line) as WireRequest;
+      if (typeof req.id !== "string" || typeof req.method !== "string") {
+        res = { id: typeof req.id === "string" ? req.id : "", ok: false, error: "request needs string id and method" };
+      } else {
+        res = handleRequest(req);
+      }
+    } catch (err) {
+      res = { id: "", ok: false, error: `invalid JSON frame: ${err instanceof Error ? err.message : String(err)}` };
+    }
     process.stdout.write(JSON.stringify(res) + "\n");
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    process.stdout.write(JSON.stringify({ id: "", ok: false, error: message }) + "\n");
-  }
-});
+  });
+  rl.on("close", () => process.exit(0));
+  process.stderr.write(`[lang-ts] ready (pid ${process.pid})\n`);
+}
+
+main();
