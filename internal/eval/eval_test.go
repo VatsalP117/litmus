@@ -256,6 +256,33 @@ func stableJSON(t *testing.T, sc *Scorecard) string {
 	return b.String()
 }
 
+// Running cases concurrently must not change the scorecard: same cases, same
+// order, same fingerprint as a sequential run.
+func TestRunParallelMatchesSequential(t *testing.T) {
+	suite, cache := fakeSuite(t), t.TempDir()
+	run := func(parallel int) *Scorecard {
+		t.Helper()
+		sc, err := Run(context.Background(), Options{Suite: suite, CacheDir: cache, Offline: true, NoLLM: true,
+			Version: "test", RunReview: fakeReview, Parallel: parallel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sc
+	}
+	seq := run(1)
+	for _, p := range []int{0, 2, 16} {
+		par := run(p)
+		if par.Fingerprint != seq.Fingerprint || len(par.Cases) != len(seq.Cases) {
+			t.Fatalf("parallel %d: fingerprint %s vs %s, %d vs %d cases", p, par.Fingerprint, seq.Fingerprint, len(par.Cases), len(seq.Cases))
+		}
+		for i := range seq.Cases {
+			if par.Cases[i].Name != seq.Cases[i].Name {
+				t.Errorf("parallel %d: case %d is %s, want %s", p, i, par.Cases[i].Name, seq.Cases[i].Name)
+			}
+		}
+	}
+}
+
 func TestRunFilters(t *testing.T) {
 	suite := fakeSuite(t)
 	opt := Options{Suite: suite, CacheDir: t.TempDir(), Offline: true, NoLLM: true, RunReview: fakeReview}

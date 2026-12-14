@@ -10,7 +10,7 @@
  */
 import * as fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import ts = require("typescript"); // require(): see compile-cache.ts
 import { resolveInRepo } from "./handlers.js";
 
 export type Tagged = unknown;

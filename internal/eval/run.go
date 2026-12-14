@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vatsalpatel/litmus/internal/evalcase"
@@ -52,6 +53,9 @@ type Options struct {
 	// (Provider, Getenv, PluginCommand). Repo, refs, trace path and NoLLM
 	// are set per case.
 	ReviewTemplate review.Options
+	// Parallel is how many cases run at once (values below 1 mean 1).
+	// Latency is measured per case, so contention shows up in it.
+	Parallel int
 	// RunReview replaces review.Run (tests).
 	RunReview func(context.Context, review.Options) (*review.Result, error)
 }
@@ -126,21 +130,56 @@ func Run(ctx context.Context, opt Options) (*Scorecard, error) {
 		Schema: SchemaVersion, LitmusVersion: opt.Version, Suite: filepath.ToSlash(opt.Suite),
 		Settings: Settings{LLM: llmSetting(opt.NoLLM), Tolerance: opt.Tolerance, Offline: opt.Offline},
 	}
-	for i, c := range cases {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		fmt.Fprintf(logw, "[%d/%d] %s (%s) ... ", i+1, len(cases), c.Name, c.Kind())
-		cr := runCase(ctx, c, opt, traceDir, runReview)
-		switch cr.Status {
-		case StatusOK:
-			fmt.Fprintf(logw, "caught %d/%d, %d finding(s), %d false positive(s), %dms\n",
-				cr.Score.Caught, cr.Score.Expected, cr.Score.Findings, cr.Score.FalsePos, cr.LatencyMS)
-		default:
-			fmt.Fprintf(logw, "%s: %s\n", cr.Status, cr.Error)
-		}
-		sc.Cases = append(sc.Cases, cr)
+	// Cases are independent (each materializes into its own temp dir), so they
+	// run concurrently. Replay cases share the clone cache, whose git fetches
+	// must not overlap, so they take turns.
+	parallel := max(1, min(opt.Parallel, len(cases)))
+	results := make([]CaseResult, len(cases))
+	var (
+		next, done        int
+		mu, logMu, replay sync.Mutex
+		wg                sync.WaitGroup
+	)
+	for w := 0; w < parallel; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for ctx.Err() == nil {
+				mu.Lock()
+				i := next
+				next++
+				mu.Unlock()
+				if i >= len(cases) {
+					return
+				}
+				c := cases[i]
+				if c.Kind() == "replay" {
+					replay.Lock()
+				}
+				cr := runCase(ctx, c, opt, traceDir, runReview)
+				if c.Kind() == "replay" {
+					replay.Unlock()
+				}
+				results[i] = cr
+				logMu.Lock()
+				done++
+				fmt.Fprintf(logw, "[%d/%d] %s (%s) ... ", done, len(cases), c.Name, c.Kind())
+				switch cr.Status {
+				case StatusOK:
+					fmt.Fprintf(logw, "caught %d/%d, %d finding(s), %d false positive(s), %dms\n",
+						cr.Score.Caught, cr.Score.Expected, cr.Score.Findings, cr.Score.FalsePos, cr.LatencyMS)
+				default:
+					fmt.Fprintf(logw, "%s: %s\n", cr.Status, cr.Error)
+				}
+				logMu.Unlock()
+			}
+		}()
 	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	sc.Cases = results
 	sc.finish()
 	return sc, nil
 }

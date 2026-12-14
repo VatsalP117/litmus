@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -30,6 +31,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	noLLM := fs.Bool("no-llm", false, "Run deterministic analyzers only (reproducible scorecard)")
 	tolerance := fs.Int("tolerance", eval.DefaultTolerance, "Line slack when matching a finding to an expected location")
 	caseTimeout := fs.Duration("case-timeout", 10*time.Minute, "Timeout for one case")
+	parallel := fs.Int("parallel", min(4, runtime.NumCPU()), "Cases to run at once (replay cases still take turns)")
 	strict := fs.Bool("strict", false, "Exit 1 unless every synthetic bug is caught, every clean synthetic PR gets no comment, and no case errors")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -40,7 +42,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 
 	sc, err := eval.Run(ctx, eval.Options{
 		Suite: *suite, Cases: splitList(*cases), Kind: *kind, OutDir: *out, CacheDir: *cache,
-		Offline: *offline, NoLLM: *noLLM, Tolerance: *tolerance, CaseTimeout: *caseTimeout,
+		Offline: *offline, NoLLM: *noLLM, Tolerance: *tolerance, CaseTimeout: *caseTimeout, Parallel: *parallel,
 		Version: version, Log: stderr,
 	})
 	if err != nil {

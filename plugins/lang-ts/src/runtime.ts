@@ -3,10 +3,11 @@
  * processes itself: it returns argv, and the Go core runs it inside its
  * env-scrubbed, process-group-isolated sandbox runner (SPEC 5).
  */
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import ts = require("typescript"); // require(): see compile-cache.ts
 import { resolveInRepo } from "./handlers.js";
 
 /** dist/register.js, loaded into target processes with `node --import`. */
@@ -170,11 +171,29 @@ export function testPlan(params: TestPlanParams): TestPlan {
   }
   if (tests.length === 0) return { command: [], test_files: [], runner: "node" };
   return {
-    command: [process.execPath, ...NODE_FLAGS, "--test", "--test-reporter=tap", ...tests],
+    command: [process.execPath, ...NODE_FLAGS, "--test", ...inProcess(tests), "--test-reporter=tap", ...tests],
     test_files: tests,
     format: "tap",
     runner: "node",
   };
+}
+
+/**
+ * node:test runs every test file in a child process of its own, which doubles
+ * process start-up (and the loader's). With a single file there is nothing to
+ * isolate it from, so run it in the runner's process when this Node supports it.
+ */
+let isolationFlag: string | null | undefined;
+
+function inProcess(tests: string[]): string[] {
+  if (tests.length !== 1) return [];
+  // Probe once (node rejects unknown options before --version; nothing of the
+  // target repo runs): the flag lost its "experimental-" prefix in later Nodes.
+  isolationFlag ??=
+    ["--test-isolation=none", "--experimental-test-isolation=none"].find(
+      (f) => spawnSync(process.execPath, [f, "--version"], { stdio: "ignore", timeout: 5000 }).status === 0,
+    ) ?? null;
+  return isolationFlag ? [isolationFlag] : [];
 }
 
 export interface ExecPlan {

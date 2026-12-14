@@ -12,8 +12,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import ts from "typescript";
-import { resolveInRepo } from "./handlers.js";
+import ts = require("typescript"); // require(): see compile-cache.ts
+import { cachingHost, resolveInRepo } from "./handlers.js";
 
 export interface SlopFile {
   path: string;
@@ -704,7 +704,7 @@ function loadProgram(root: string, changed: Changed[]): ts.Program {
   // Serve changed files with suppressions on added lines blanked out, so an
   // invented option hidden behind @ts-ignore is still seen.
   const overrides = new Map(changed.map((c) => [path.resolve(c.abs), c.text]));
-  const host = ts.createCompilerHost(options, true);
+  const host = cachingHost(options, true);
   const readFile = host.readFile.bind(host);
   host.readFile = (f) => overrides.get(path.resolve(f)) ?? readFile(f);
   const getSourceFile = host.getSourceFile.bind(host);

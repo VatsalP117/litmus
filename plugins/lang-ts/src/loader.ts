@@ -28,8 +28,9 @@ const TS_VERSION: string = (() => {
 const CACHE_DIR = path.join(os.tmpdir(), `litmus-ts-cache-${process.getuid?.() ?? "u"}`);
 const CACHE_SALT = "loader-v1";
 
-let tsPromise: Promise<typeof import("typescript")> | undefined;
-const loadTS = () => (tsPromise ??= import("typescript").then((m) => m.default ?? m));
+// require(), not import(): the compile cache only covers the CommonJS loader.
+let tsModule: typeof import("typescript") | undefined;
+const loadTS = () => (tsModule ??= require("typescript") as typeof import("typescript"));
 
 const TS_FILE = /\.(ts|tsx|mts|cts)$/;
 
@@ -88,7 +89,7 @@ export async function transpile(file: string, src: string): Promise<string> {
   } catch {
     /* miss */
   }
-  const ts = await loadTS();
+  const ts = loadTS();
   const out = ts.transpileModule(src, {
     fileName: file,
     compilerOptions: {
