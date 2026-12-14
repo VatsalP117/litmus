@@ -1,8 +1,8 @@
 {
   "name": "es-toolkit-pullat-negative",
-  "description": "Real clean PR (precision). toss/es-toolkit PR #1613 fixes pullAt removing the wrong elements for negative indices (a one-line change). The intended behavior change must not be reported; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+  "description": "Real PR with a bug no one has fixed upstream (recall). toss/es-toolkit PR #1613 fixes pullAt for negative integer indices, but normalizes negatives before truncating while the returned values come from at(), which truncates first. For fractional negatives the two disagree: pullAt(['a','b','c'], [-1.5]) returns ['c'] but deletes 'b' (before the PR it deleted 'c'). Found by both Litmus's llmreview and the plain-LLM baseline, then confirmed by running the PR's code (2026-12-14). Originally labeled clean because no later commit changes these lines.",
   "tags": [
-    "clean",
+    "bug",
     "es-toolkit"
   ],
   "source": {
@@ -15,6 +15,12 @@
     ]
   },
   "expect": {
-    "kept": []
+    "kept": [
+      {
+        "file": "src/array/pullAt.ts",
+        "line": 21,
+        "note": "fractional negative index: return value and mutation disagree; verified by execution on the PR head, not by an upstream fix"
+      }
+    ]
   }
 }

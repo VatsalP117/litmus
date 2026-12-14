@@ -189,7 +189,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 			metered.SetMinOutputTokens(cfg.LLM.MaxOutputTokens)
 			pipe.Skeptic = &verifier.Skeptic{
 				LLM: metered, Repo: verifier.RepoFS{Root: repo}, MaxTurns: cfg.Review.SkepticMaxTurns,
-				Tier: llm.TierStrong, Trace: rec,
+				Tier: llm.TierStrong, Trace: rec, ChangedFiles: changed,
 			}
 		case errors.Is(err, llm.ErrNoCredentials):
 			fmt.Fprintf(logw, "litmus: warning: LLM disabled (%v); OBSERVED findings are reported unverified\n", err)

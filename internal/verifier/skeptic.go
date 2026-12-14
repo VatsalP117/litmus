@@ -46,7 +46,7 @@ Drop the finding only when the repository gives a concrete reason the flagged co
 - The deviation is an intentional, legitimate exception: e.g. a public health/liveness/readiness endpoint, a public webhook that verifies its own signature, a login or signup route that cannot require an existing session, a deliberately unauthenticated public read of non-sensitive data.
 - The required behavior is already provided another way (a wrapper, middleware, decorator, or caller enforces it), and you found where.
 - The finding misreads the code (e.g. the call is present under another name or alias).
-- For a finding drafted by an LLM reviewer (grade INFERRED): the flagged code follows an established convention of the existing codebase rather than departing from it. Compare it with its pre-existing siblings (the other functions in the same directory or of the same kind); if they handle the same concern in the same way (the same data access, authorization scope, input handling or error handling), the pull request introduced no new defect, so drop it. Name the siblings you compared in the evidence.
+- For a finding drafted by an LLM reviewer (grade INFERRED): the flagged code follows an established convention of the existing codebase rather than departing from it. Compare it with its pre-existing siblings (the other functions in the same directory or of the same kind); if they handle the same concern in the same way (the same data access, authorization scope, input handling or error handling), the pull request introduced no new defect, so drop it. Name the siblings you compared in the evidence. Files the pull request itself changes are part of the change under review, never the convention: if a sibling shares the problem only because the same pull request changed it too, that is the same defect twice, not a convention.
 
 Keep the finding when the flagged code performs sensitive, user-scoped, or state-changing work without the safeguard its siblings use, or when you cannot find concrete evidence that the omission is safe. A comment or name that merely asserts the code is fine is weak evidence: check that what the code actually does is consistent with being an exception. Do not drop a finding because the fix is easy or the code is new.
 
@@ -62,7 +62,10 @@ type Skeptic struct {
 	MaxTurns  int
 	MaxTokens int
 	Tier      llm.ModelTier
-	Trace     *trace.Recorder
+	// ChangedFiles are the files the pull request changes; the Skeptic is
+	// told they cannot serve as the codebase's established convention.
+	ChangedFiles []string
+	Trace        *trace.Recorder
 }
 
 // Review runs the Skeptic on a single finding. related are stronger-evidence
@@ -77,7 +80,7 @@ func (s *Skeptic) Review(ctx context.Context, f core.Finding, related ...core.Fi
 		MaxTokens:   s.MaxTokens,
 		Purpose:     "skeptic",
 		CacheSystem: true,
-	}, findingPrompt(f, related...))
+	}, findingPrompt(f, s.ChangedFiles, related...))
 	meta := map[string]any{"finding_id": f.ID, "file": f.File}
 	if res != nil {
 		meta["turns"] = res.Turns
@@ -131,7 +134,7 @@ func hasID(fs []core.Finding, id string) bool {
 	return false
 }
 
-func findingPrompt(f core.Finding, related ...core.Finding) string {
+func findingPrompt(f core.Finding, changed []string, related ...core.Finding) string {
 	var b strings.Builder
 	b.WriteString("Candidate finding to cross-examine:\n\n")
 	fmt.Fprintf(&b, "Analyzer: %s\nEvidence grade: %s\nFile: %s (lines %d-%d)\nTitle: %s\nDetails: %s\n",
@@ -146,6 +149,9 @@ func findingPrompt(f core.Finding, related ...core.Finding) string {
 		}
 	}
 	if f.Grade == core.GradeInferred {
+		if len(changed) > 0 {
+			fmt.Fprintf(&b, "\nFiles changed by this pull request (part of the change under review, not the established convention): %s\n", strings.Join(changed, ", "))
+		}
 		b.WriteString("\nThis finding was drafted by an LLM reviewer and has no deterministic proof. First check whether it is real at all, then compare the flagged code with its pre-existing siblings: drop it if they do the same thing, since the pull request then follows the codebase's convention. Investigate, then answer with the JSON object.")
 		return b.String()
 	}

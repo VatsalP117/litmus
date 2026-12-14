@@ -235,7 +235,7 @@ func TestFindingPromptByGrade(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.grade.String(), func(t *testing.T) {
-			p := findingPrompt(core.Finding{Grade: tt.grade, File: "a.ts", StartLine: 1, Title: "x"})
+			p := findingPrompt(core.Finding{Grade: tt.grade, File: "a.ts", StartLine: 1, Title: "x"}, []string{"a.ts", "b.ts"})
 			if !strings.Contains(p, tt.want) || strings.Contains(p, tt.not) {
 				t.Fatalf("prompt for %s:\n%s", tt.grade, p)
 			}
@@ -290,5 +290,20 @@ func TestPipelineDropsSkepticJudgedDuplicates(t *testing.T) {
 				t.Fatalf("kept %v, want %s (rejections %+v)", ids, tt.wantKept, p.Rejections())
 			}
 		})
+	}
+}
+
+func TestFindingPromptListsChangedFilesForInferred(t *testing.T) {
+	changed := []string{"src/array/maxBy.ts", "src/array/minBy.ts"}
+	inf := findingPrompt(core.Finding{Grade: core.GradeInferred, File: "src/array/minBy.ts", StartLine: 71}, changed)
+	if !strings.Contains(inf, "Files changed by this pull request") || !strings.Contains(inf, "src/array/maxBy.ts, src/array/minBy.ts") {
+		t.Fatalf("INFERRED prompt lacks changed files:\n%s", inf)
+	}
+	obs := findingPrompt(core.Finding{Grade: core.GradeObserved, File: "a.ts", StartLine: 1}, changed)
+	if strings.Contains(obs, "Files changed by this pull request") {
+		t.Fatalf("OBSERVED prompt should not carry the convention note:\n%s", obs)
+	}
+	if !strings.Contains(skepticSystemPrompt, "never the convention") {
+		t.Fatal("system prompt lost the changed-files rule")
 	}
 }

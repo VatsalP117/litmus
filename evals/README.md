@@ -39,7 +39,7 @@ Build the TypeScript adapter first (`cd plugins/lang-ts && npm install && npm ru
 | [`clean-error-handling`](./traps/clean-error-handling) | synthetic clean | aislop look-alikes: rethrowing catches, a JSON predicate, a commented best-effort catch, valid library options, strengthened tests |
 | [`es-toolkit-maxby-leading-nan`](./replay/es-toolkit-maxby-leading-nan) | replay bug | toss/es-toolkit #1176, fixed by 2cee9b65 |
 | [`es-toolkit-unzipwith-empty`](./replay/es-toolkit-unzipwith-empty) | replay clean | toss/es-toolkit #1816 |
-| [`es-toolkit-pullat-negative`](./replay/es-toolkit-pullat-negative) | replay clean | toss/es-toolkit #1613 |
+| [`es-toolkit-pullat-negative`](./replay/es-toolkit-pullat-negative) | replay bug | toss/es-toolkit #1613: fractional negative indices delete a different element than they return; confirmed by execution, not yet fixed upstream |
 | [`es-toolkit-isjsonvalue-nan`](./replay/es-toolkit-isjsonvalue-nan) | replay clean | toss/es-toolkit #2241 |
 | [`es-toolkit-round-decimals`](./replay/es-toolkit-round-decimals) | replay clean | toss/es-toolkit #2248 |
 
