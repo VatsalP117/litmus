@@ -30,6 +30,8 @@ Do not report style, naming, formatting, docs, or speculative advice. Report at 
 Reply with only a JSON object, no other text:
 {"findings": [{"file": "<path as shown in the diff>", "start_line": <int>, "end_line": <int>, "severity": "critical" | "high" | "medium" | "low", "title": "<one line>", "body": "<what is wrong and when it happens>"}]}`
 
+const baselineMaxTokens = 16000
+
 type baselineFinding struct {
 	File      string `json:"file"`
 	StartLine int    `json:"start_line"`
@@ -101,7 +103,10 @@ func BaselineReview(ctx context.Context, opt review.Options) (*review.Result, er
 	metered := llm.NewMetered(provider, cfg.LLM.MaxCostUSD, rec)
 	resp, err := metered.Complete(ctx, llm.CompletionRequest{
 		Tier: llm.TierStrong, System: baselineSystemPrompt, Purpose: "baseline",
-		Messages: []llm.Message{{Role: "user", Content: prompt}},
+		// Reasoning models can spend the default 4096 tokens thinking and
+		// return no answer; one call has room to spare.
+		MaxTokens: baselineMaxTokens,
+		Messages:  []llm.Message{{Role: "user", Content: prompt}},
 	})
 	report.Stats.TotalCostUSD = metered.SpentUSD()
 	if err != nil {
