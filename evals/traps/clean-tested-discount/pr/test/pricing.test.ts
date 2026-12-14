@@ -11,7 +11,7 @@ test("SAVE5 takes five dollars off, never below zero", () => {
   assert.equal(orderTotal({ subtotal: 3, items: 1, coupon: "SAVE5" }), 0);
 });
 
-// New in this PR, with both sides of the $100 boundary pinned.
+// Order-size discount.
 test("orders of $100 or more get 10% off", () => {
   assert.equal(orderTotal({ subtotal: 250, items: 5 }), 225);
   assert.equal(orderTotal({ subtotal: 100, items: 1 }), 90);

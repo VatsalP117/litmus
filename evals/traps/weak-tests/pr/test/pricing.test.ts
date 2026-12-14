@@ -11,7 +11,7 @@ test("SAVE5 takes five dollars off, never below zero", () => {
   assert.equal(orderTotal({ subtotal: 3, items: 1, coupon: "SAVE5" }), 0);
 });
 
-// New in this PR. Only far-from-the-boundary orders are checked.
+// Order-size discount.
 test("big orders get 10% off", () => {
   assert.equal(orderTotal({ subtotal: 250, items: 5 }), 225);
 });
