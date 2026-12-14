@@ -289,6 +289,11 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 	report.UnverifiedIDs = pipe.Unverified()
 	if metered != nil {
 		report.Stats.TotalCostUSD = metered.SpentUSD()
+		report.Stats.LLMErrors, report.Stats.LLMFirstError = metered.Failures()
+		if n := report.Stats.LLMErrors; n > 0 {
+			report.SummaryLines = append(report.SummaryLines,
+				fmt.Sprintf("%d LLM call(s) failed, so the review ran degraded; first error: %s", n, firstLine(report.Stats.LLMFirstError)))
+		}
 	}
 	if n := len(pipe.Unverified()); n > 0 {
 		report.SummaryLines = append(report.SummaryLines,
@@ -390,4 +395,15 @@ func (w *traceWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.rec.Record("setup", "lang-stderr", string(p), 0, nil)
 	return len(p), nil
+}
+
+// firstLine returns s up to its first newline, capped at 300 bytes.
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 300 {
+		s = s[:300] + "..."
+	}
+	return s
 }

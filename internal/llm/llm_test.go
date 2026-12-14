@@ -411,3 +411,37 @@ func TestMeteredOutputTokens(t *testing.T) {
 		})
 	}
 }
+
+type failing struct{ err error }
+
+func (f failing) Name() string              { return "failing" }
+func (f failing) ModelFor(ModelTier) string { return "claude-haiku-4-5" }
+func (f failing) Complete(context.Context, CompletionRequest) (*CompletionResponse, error) {
+	return nil, f.err
+}
+
+func TestMeteredFailures(t *testing.T) {
+	cases := []struct {
+		name      string
+		inner     Provider
+		wantCount int
+		wantFirst string
+	}{
+		{"success", &scripted{model: "claude-haiku-4-5"}, 0, ""},
+		{"usage limit", failing{errors.New("HTTP 429: usage limit")}, 2, "HTTP 429: usage limit"},
+		{"cancelled", failing{context.Canceled}, 0, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewMetered(tc.inner, 10, nil)
+			for range 2 {
+				_, _ = m.Complete(context.Background(), CompletionRequest{Tier: TierFast,
+					Messages: []Message{{Role: "user", Content: "hi"}}})
+			}
+			n, first := m.Failures()
+			if n != tc.wantCount || first != tc.wantFirst {
+				t.Errorf("Failures() = %d, %q; want %d, %q", n, first, tc.wantCount, tc.wantFirst)
+			}
+		})
+	}
+}

@@ -328,3 +328,29 @@ func TestRunBaseline(t *testing.T) {
 		t.Fatal("baseline with --no-llm must be refused")
 	}
 }
+
+// An LLM run whose provider calls failed must not be scored as a clean success.
+func TestRunMarksDegradedLLMRunsAsErrors(t *testing.T) {
+	suite := fakeSuite(t)
+	degraded := func(ctx context.Context, o review.Options) (*review.Result, error) {
+		rep := &core.ReviewReport{}
+		if !o.NoLLM {
+			rep.Stats.LLMErrors, rep.Stats.LLMFirstError = 3, "HTTP 429: usage limit"
+		}
+		return &review.Result{Report: rep}, nil
+	}
+	for _, noLLM := range []bool{false, true} {
+		sc, err := Run(context.Background(), Options{Suite: suite, CacheDir: t.TempDir(), Offline: true,
+			NoLLM: noLLM, Cases: []string{"clean"}, RunReview: degraded})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := sc.Cases[0]
+		if noLLM && c.Status != StatusOK {
+			t.Errorf("no-llm run: %+v", c)
+		}
+		if !noLLM && (c.Status != StatusError || !strings.Contains(c.Error, "3 LLM call(s) failed") || !strings.Contains(c.Error, "429")) {
+			t.Errorf("degraded LLM run: %+v", c)
+		}
+	}
+}

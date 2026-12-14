@@ -128,6 +128,10 @@ type ReviewStats struct {
 	FuzzInputsRun   int           `json:"fuzz_inputs_run"`
 	FindingsRaw     int           `json:"findings_raw"`
 	FindingsDropped int           `json:"findings_dropped"`
+	// LLMErrors counts LLM calls the provider failed (rate/usage limits, HTTP
+	// errors); LLMFirstError is the first. Nonzero means the review ran degraded.
+	LLMErrors     int    `json:"llm_errors,omitempty"`
+	LLMFirstError string `json:"llm_first_error,omitempty"`
 }
 
 // ReviewReport is the final verified output passed to a Publisher.

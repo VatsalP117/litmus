@@ -37,6 +37,8 @@ type Metered struct {
 	actual   float64
 	calls    int
 	refusals int
+	failed   int    // provider calls that returned an error
+	firstErr string // the first such error, for reports
 }
 
 // DefaultMaxTokens is used for budgeting when a request leaves MaxTokens unset.
@@ -61,6 +63,16 @@ func (m *Metered) SpentUSD() float64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.actual
+}
+
+// Failures returns how many provider calls failed (HTTP errors, rate or
+// usage limits, timeouts; not budget refusals or cancellation) and the first
+// such error. A review with failures ran degraded: the LLM steps that failed
+// were skipped.
+func (m *Metered) Failures() (int, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.failed, m.firstErr
 }
 
 // Calls returns the number of provider calls made (excluding budget refusals).
@@ -124,6 +136,12 @@ func (m *Metered) Complete(ctx context.Context, req CompletionRequest) (*Complet
 	m.mu.Lock()
 	m.spent += cost - reserve
 	m.actual += cost
+	if err != nil && !errors.Is(err, context.Canceled) {
+		m.failed++
+		if m.firstErr == "" {
+			m.firstErr = err.Error()
+		}
+	}
 	m.mu.Unlock()
 
 	if err == nil && resp != nil && len(resp.ToolCalls) == 0 && truncated(resp.StopReason) {

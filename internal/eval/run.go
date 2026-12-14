@@ -286,5 +286,11 @@ func runCase(ctx context.Context, c *evalcase.Case, opt Options, traceDir string
 	}
 	cr.Score, cr.Expected, cr.Findings = ScoreCase(exp, c.Expect.DroppedBySkeptic,
 		rep.Findings, rep.UnverifiedIDs, opt.Tolerance)
+	if n := rep.Stats.LLMErrors; n > 0 && !ro.NoLLM {
+		// The review "succeeded" without the LLM steps that failed (e.g. a
+		// provider usage limit); scoring it as an LLM run would be misleading.
+		cr.Status = StatusError
+		cr.Error = clean(fmt.Sprintf("%d LLM call(s) failed (review ran degraded): %s", n, rep.Stats.LLMFirstError))
+	}
 	return cr
 }
