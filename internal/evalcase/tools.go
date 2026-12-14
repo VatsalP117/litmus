@@ -41,9 +41,13 @@ func installTools(ctx context.Context, cacheDir string, specs []string, offline 
 	if err != nil {
 		return "", fmt.Errorf("%w: installing tools needs npm on PATH", ErrUnavailable)
 	}
-	tmp := dir + ".tmp"
-	_ = os.RemoveAll(tmp)
-	if err := os.MkdirAll(tmp, 0o755); err != nil {
+	// A unique temp dir per install, so concurrent eval runs sharing the
+	// cache do not clobber each other.
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return "", err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+".tmp-")
+	if err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "package.json"), []byte(`{"name":"litmus-eval-tools","private":true}`+"\n"), 0o644); err != nil {
@@ -62,8 +66,16 @@ func installTools(ctx context.Context, cacheDir string, specs []string, offline 
 		return "", fmt.Errorf("%w: npm install %s: exit %d: %s", ErrUnavailable, strings.Join(sorted, " "), res.ExitCode,
 			lastLines(res.Stderr, 5))
 	}
+	if st, err := os.Stat(filepath.Join(dir, ".complete")); err == nil && !st.IsDir() {
+		_ = os.RemoveAll(tmp) // another run finished first
+		return mods, nil
+	}
 	_ = os.RemoveAll(dir)
 	if err := os.Rename(tmp, dir); err != nil {
+		_ = os.RemoveAll(tmp)
+		if st, serr := os.Stat(filepath.Join(dir, ".complete")); serr == nil && !st.IsDir() {
+			return mods, nil
+		}
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(dir, ".complete"), nil, 0o644); err != nil {

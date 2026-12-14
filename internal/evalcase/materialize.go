@@ -241,14 +241,22 @@ func ensureCached(ctx context.Context, cache string, s *Source, offline bool) er
 		if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 			return err
 		}
-		tmp := cache + ".tmp"
-		_ = os.RemoveAll(tmp)
+		// A unique temp dir per clone, so concurrent eval runs sharing the
+		// cache do not clobber each other; the first rename wins.
+		tmp, err := os.MkdirTemp(filepath.Dir(cache), filepath.Base(cache)+".tmp-")
+		if err != nil {
+			return err
+		}
 		if err := gitRun(ctx, filepath.Dir(cache), "clone", "-q", "--bare", s.Repo, tmp); err != nil {
 			_ = os.RemoveAll(tmp)
 			return fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 		if err := os.Rename(tmp, cache); err != nil {
-			return err
+			_ = os.RemoveAll(tmp)
+			if _, serr := os.Stat(filepath.Join(cache, "HEAD")); serr != nil {
+				return err
+			}
+			// Another run finished the clone first; use it.
 		}
 	}
 	if have() {

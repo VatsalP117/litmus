@@ -337,3 +337,30 @@ func TestFixtureModules(t *testing.T) {
 		t.Error("hasSegment must match whole path segments only")
 	}
 }
+
+// Two eval runs may share a cache (e.g. Litmus and --baseline in parallel):
+// concurrent first-time clones must all succeed.
+func TestMaterializeConcurrentSharedCache(t *testing.T) {
+	ctx := context.Background()
+	_, src := upstream(t)
+	c := &Case{Name: "replay", Description: "d", Source: src}
+	cache := t.TempDir()
+	const n = 4
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		dst := filepath.Join(t.TempDir(), "repo")
+		go func() {
+			_, err := Materialize(ctx, c, dst, Options{CacheDir: cache})
+			errs <- err
+		}()
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Errorf("concurrent materialize: %v", err)
+		}
+	}
+	leftovers, _ := filepath.Glob(filepath.Join(cache, "*.tmp-*"))
+	if len(leftovers) != 0 {
+		t.Errorf("temp clones left behind: %v", leftovers)
+	}
+}
