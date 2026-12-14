@@ -19,6 +19,10 @@ type Verdict struct {
 	Decision string   `json:"verdict"` // "keep" | "drop"
 	Reason   string   `json:"reason"`
 	Evidence []string `json:"evidence,omitempty"`
+	// DuplicateOf names a stronger-evidence finding (shown to the Skeptic)
+	// that reports the same problem. The pipeline drops the finding only if
+	// that one survives verification.
+	DuplicateOf string `json:"duplicate_of,omitempty"`
 }
 
 const (
@@ -46,8 +50,10 @@ Drop the finding only when the repository gives a concrete reason the flagged co
 
 Keep the finding when the flagged code performs sensitive, user-scoped, or state-changing work without the safeguard its siblings use, or when you cannot find concrete evidence that the omission is safe. A comment or name that merely asserts the code is fine is weak evidence: check that what the code actually does is consistent with being an exception. Do not drop a finding because the fix is easy or the code is new.
 
+If the request lists findings already reported on the same lines with stronger evidence, also decide whether this finding describes the SAME underlying problem as one of them (not merely the same lines: a different bug in the same function is not a duplicate). If it does, set "duplicate_of" to that finding's ID; otherwise omit it.
+
 When you are done, reply with only a JSON object, no other text:
-{"verdict": "keep" | "drop", "reason": "<one or two sentences citing what you found>", "evidence": ["<path:line or short quote>", ...]}`
+{"verdict": "keep" | "drop", "reason": "<one or two sentences citing what you found>", "evidence": ["<path:line or short quote>", ...], "duplicate_of": "<ID, only for a duplicate>"}`
 
 // Skeptic cross-examines findings with an LLM agent restricted to read-only repo tools.
 type Skeptic struct {
@@ -59,8 +65,9 @@ type Skeptic struct {
 	Trace     *trace.Recorder
 }
 
-// Review runs the Skeptic on a single finding.
-func (s *Skeptic) Review(ctx context.Context, f core.Finding) (Verdict, error) {
+// Review runs the Skeptic on a single finding. related are stronger-evidence
+// findings on overlapping lines that f may duplicate.
+func (s *Skeptic) Review(ctx context.Context, f core.Finding, related ...core.Finding) (Verdict, error) {
 	start := time.Now()
 	res, err := llm.RunAgent(ctx, s.LLM, llm.AgentConfig{
 		Tier:        s.Tier,
@@ -70,7 +77,7 @@ func (s *Skeptic) Review(ctx context.Context, f core.Finding) (Verdict, error) {
 		MaxTokens:   s.MaxTokens,
 		Purpose:     "skeptic",
 		CacheSystem: true,
-	}, findingPrompt(f))
+	}, findingPrompt(f, related...))
 	meta := map[string]any{"finding_id": f.ID, "file": f.File}
 	if res != nil {
 		meta["turns"] = res.Turns
@@ -95,7 +102,14 @@ func (s *Skeptic) Review(ctx context.Context, f core.Finding) (Verdict, error) {
 		s.record("skeptic answer invalid", time.Since(start), meta)
 		return Verdict{}, err
 	}
+	v.DuplicateOf = strings.TrimSpace(v.DuplicateOf)
+	if v.DuplicateOf != "" && !hasID(related, v.DuplicateOf) {
+		v.DuplicateOf = "" // only findings we showed it can be named
+	}
 	meta["verdict"] = v.Decision
+	if v.DuplicateOf != "" {
+		meta["duplicate_of"] = v.DuplicateOf
+	}
 	meta["reason"] = v.Reason
 	meta["evidence"] = v.Evidence
 	s.record("skeptic verdict", time.Since(start), meta)
@@ -108,13 +122,28 @@ func (s *Skeptic) record(msg string, d time.Duration, meta map[string]any) {
 	}
 }
 
-func findingPrompt(f core.Finding) string {
+func hasID(fs []core.Finding, id string) bool {
+	for _, f := range fs {
+		if f.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func findingPrompt(f core.Finding, related ...core.Finding) string {
 	var b strings.Builder
 	b.WriteString("Candidate finding to cross-examine:\n\n")
 	fmt.Fprintf(&b, "Analyzer: %s\nEvidence grade: %s\nFile: %s (lines %d-%d)\nTitle: %s\nDetails: %s\n",
 		f.Analyzer, f.Grade, f.File, f.StartLine, f.EndLine, f.Title, f.Body)
 	if f.Proof != "" {
 		fmt.Fprintf(&b, "Deterministic proof: %s\n", f.Proof)
+	}
+	if len(related) > 0 {
+		b.WriteString("\nFindings already reported on overlapping lines with stronger evidence (is this one the same problem?):\n")
+		for _, r := range related {
+			fmt.Fprintf(&b, "- ID %s [%s, %s] %s:%d-%d: %s\n", r.ID, r.Grade, r.Analyzer, r.File, r.StartLine, max(r.EndLine, r.StartLine), r.Title)
+		}
 	}
 	if f.Grade == core.GradeInferred {
 		b.WriteString("\nThis finding was drafted by an LLM reviewer and has no deterministic proof. First check whether it is real at all, then compare the flagged code with its pre-existing siblings: drop it if they do the same thing, since the pull request then follows the codebase's convention. Investigate, then answer with the JSON object.")
@@ -159,7 +188,8 @@ func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments i
 	deduped, dupDropped := RankAndCap(raw, 0)
 
 	type result struct {
-		keep bool
+		keep        bool
+		duplicateOf string
 	}
 	results := make([]result, len(deduped))
 	sem := make(chan struct{}, max(1, p.Workers))
@@ -179,7 +209,7 @@ func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments i
 				results[i].keep = p.fallback(f, ctx.Err())
 				return
 			}
-			results[i].keep = p.judge(ctx, f)
+			results[i].keep, results[i].duplicateOf = p.judge(ctx, f, overlapping(f, deduped))
 		}(i, f)
 	}
 	wg.Wait()
@@ -193,7 +223,13 @@ func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments i
 			skepticDropped++
 		}
 	}
-	survivors, covered := DropCovered(survivors)
+	dupOf := map[string]string{}
+	for i, f := range deduped {
+		if results[i].keep && results[i].duplicateOf != "" {
+			dupOf[f.ID] = results[i].duplicateOf
+		}
+	}
+	survivors, covered := DropDuplicates(survivors, dupOf)
 	for _, c := range covered {
 		p.reject(c.Finding, c.Reason, "policy")
 	}
@@ -207,20 +243,21 @@ func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments i
 	return kept, dupDropped + skepticDropped + len(covered) + capDropped, nil
 }
 
-// judge returns whether to keep f.
-func (p *Pipeline) judge(ctx context.Context, f core.Finding) bool {
+// judge returns whether to keep f and, if the Skeptic judged it a duplicate
+// of one of related, that finding's ID.
+func (p *Pipeline) judge(ctx context.Context, f core.Finding, related []core.Finding) (bool, string) {
 	if p.Skeptic == nil {
-		return p.fallback(f, errors.New("skeptic disabled: no LLM provider configured"))
+		return p.fallback(f, errors.New("skeptic disabled: no LLM provider configured")), ""
 	}
-	v, err := p.Skeptic.Review(ctx, f)
+	v, err := p.Skeptic.Review(ctx, f, related...)
 	if err != nil {
-		return p.fallback(f, err)
+		return p.fallback(f, err), ""
 	}
 	if v.Decision == DecisionDrop {
 		p.reject(f, v.Reason, "skeptic")
-		return false
+		return false, ""
 	}
-	return true
+	return true, v.DuplicateOf
 }
 
 func (p *Pipeline) fallback(f core.Finding, cause error) bool {

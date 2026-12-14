@@ -30,39 +30,61 @@ func TestRankAndCapPrioritizesProvenAndCapsComments(t *testing.T) {
 	}
 }
 
-func TestDropCovered(t *testing.T) {
-	inf := func(id, file string, s, e int) core.Finding {
-		return core.Finding{ID: id, File: file, StartLine: s, EndLine: e, Grade: core.GradeInferred}
-	}
+func TestOverlapping(t *testing.T) {
 	obs := core.Finding{ID: "obs", File: "t.ts", StartLine: 5, EndLine: 8, Grade: core.GradeObserved}
+	prv := core.Finding{ID: "prv", File: "t.ts", StartLine: 20, Grade: core.GradeProven}
+	other := core.Finding{ID: "o", File: "u.ts", StartLine: 6, Grade: core.GradeProven}
+	all := []core.Finding{obs, prv, other}
 	tests := []struct {
-		name     string
-		in       []core.Finding
-		wantKept []string
+		name string
+		f    core.Finding
+		want string
 	}{
-		{"inferred inside observed range dropped", []core.Finding{obs, inf("a", "t.ts", 6, 7)}, []string{"obs"}},
-		{"partial overlap dropped", []core.Finding{inf("a", "t.ts", 2, 5), obs}, []string{"obs"}},
-		{"single-line inferred touching end dropped", []core.Finding{obs, inf("a", "t.ts", 8, 0)}, []string{"obs"}},
-		{"adjacent lines kept", []core.Finding{obs, inf("a", "t.ts", 9, 12)}, []string{"obs", "a"}},
-		{"other file kept", []core.Finding{obs, inf("a", "u.ts", 6, 7)}, []string{"obs", "a"}},
-		{"two inferred do not cover each other", []core.Finding{inf("a", "t.ts", 1, 9), inf("b", "t.ts", 3, 4)}, []string{"a", "b"}},
-		{"observed never dropped", []core.Finding{obs, {ID: "p", File: "t.ts", StartLine: 5, Grade: core.GradeProven}}, []string{"obs", "p"}},
+		{"inside", core.Finding{File: "t.ts", StartLine: 6, EndLine: 7, Grade: core.GradeInferred}, "obs"},
+		{"single line at end", core.Finding{File: "t.ts", StartLine: 8, Grade: core.GradeInferred}, "obs"},
+		{"adjacent", core.Finding{File: "t.ts", StartLine: 9, EndLine: 12, Grade: core.GradeInferred}, ""},
+		{"spans both", core.Finding{File: "t.ts", StartLine: 1, EndLine: 30, Grade: core.GradeInferred}, "obs,prv"},
+		{"same grade ignored", core.Finding{File: "t.ts", StartLine: 6, Grade: core.GradeObserved}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kept, dropped := DropCovered(tt.in)
+			var ids []string
+			for _, c := range overlapping(tt.f, all) {
+				ids = append(ids, c.ID)
+			}
+			if strings.Join(ids, ",") != tt.want {
+				t.Fatalf("got %v, want %q", ids, tt.want)
+			}
+		})
+	}
+}
+
+func TestDropDuplicates(t *testing.T) {
+	obs := core.Finding{ID: "obs", File: "t.ts", StartLine: 5, EndLine: 8, Grade: core.GradeObserved}
+	inf := core.Finding{ID: "inf", File: "t.ts", StartLine: 6, Grade: core.GradeInferred}
+	tests := []struct {
+		name      string
+		survivors []core.Finding
+		dupOf     map[string]string
+		wantKept  string
+	}{
+		{"duplicate of survivor dropped", []core.Finding{obs, inf}, map[string]string{"inf": "obs"}, "obs"},
+		{"not a duplicate kept", []core.Finding{obs, inf}, nil, "obs,inf"},
+		{"duplicate of refuted finding kept", []core.Finding{inf}, map[string]string{"inf": "obs"}, "inf"},
+		{"never drops the stronger one", []core.Finding{obs, inf}, map[string]string{"obs": "inf"}, "obs,inf"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kept, dropped := DropDuplicates(tt.survivors, tt.dupOf)
 			var ids []string
 			for _, f := range kept {
 				ids = append(ids, f.ID)
 			}
-			if strings.Join(ids, ",") != strings.Join(tt.wantKept, ",") {
-				t.Fatalf("kept %v, want %v", ids, tt.wantKept)
-			}
-			if len(kept)+len(dropped) != len(tt.in) {
-				t.Fatalf("lost findings: kept %d dropped %d of %d", len(kept), len(dropped), len(tt.in))
+			if strings.Join(ids, ",") != tt.wantKept {
+				t.Fatalf("kept %v, want %q", ids, tt.wantKept)
 			}
 			for _, d := range dropped {
-				if d.By != "policy" || !strings.Contains(d.Reason, "covered by") {
+				if d.By != "policy" || !strings.Contains(d.Reason, "duplicates") {
 					t.Fatalf("bad rejection %+v", d)
 				}
 			}

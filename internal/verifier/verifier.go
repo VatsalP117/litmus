@@ -60,21 +60,37 @@ func RankAndCap(findings []core.Finding, maxComments int) (kept []core.Finding, 
 	return deduped, dropped
 }
 
-// DropCovered removes GradeInferred findings whose line range overlaps a
-// higher-grade finding in the same file: the deterministic finding already
-// says it with stronger evidence, and a second comment on the same lines is
-// noise. It runs after the Skeptic, so a covering finding the Skeptic refuted
-// does not suppress anything. Order of the survivors is preserved.
-func DropCovered(findings []core.Finding) (kept []core.Finding, dropped []Rejection) {
-	for _, f := range findings {
-		if f.Grade != core.GradeInferred {
-			kept = append(kept, f)
+// overlapping returns the findings in all with a higher grade than f whose
+// line range overlaps f's in the same file: the candidates f may duplicate.
+func overlapping(f core.Finding, all []core.Finding) []core.Finding {
+	var out []core.Finding
+	fStart, fEnd := f.StartLine, max(f.EndLine, f.StartLine)
+	for _, c := range all {
+		if c.Grade <= f.Grade || c.File != f.File {
 			continue
 		}
-		if c, ok := coveredBy(f, findings); ok {
+		cStart, cEnd := c.StartLine, max(c.EndLine, c.StartLine)
+		if fStart <= cEnd && cStart <= fEnd {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// DropDuplicates removes findings the Skeptic judged to repeat a
+// stronger-evidence finding (dupOf maps finding ID to the ID it duplicates),
+// but only when that finding is itself among the survivors: a duplicate of a
+// refuted finding stands on its own. Order is preserved.
+func DropDuplicates(survivors []core.Finding, dupOf map[string]string) (kept []core.Finding, dropped []Rejection) {
+	byID := make(map[string]core.Finding, len(survivors))
+	for _, f := range survivors {
+		byID[f.ID] = f
+	}
+	for _, f := range survivors {
+		if c, ok := byID[dupOf[f.ID]]; ok && c.ID != f.ID && c.Grade > f.Grade {
 			dropped = append(dropped, Rejection{
 				Finding: f,
-				Reason: fmt.Sprintf("covered by %s finding %s on %s:%d-%d",
+				Reason: fmt.Sprintf("duplicates %s finding %s on %s:%d-%d",
 					c.Grade, c.ID, c.File, c.StartLine, max(c.EndLine, c.StartLine)),
 				By: "policy",
 			})
@@ -83,18 +99,4 @@ func DropCovered(findings []core.Finding) (kept []core.Finding, dropped []Reject
 		kept = append(kept, f)
 	}
 	return kept, dropped
-}
-
-func coveredBy(f core.Finding, all []core.Finding) (core.Finding, bool) {
-	fStart, fEnd := f.StartLine, max(f.EndLine, f.StartLine)
-	for _, c := range all {
-		if c.Grade <= f.Grade || c.File != f.File {
-			continue
-		}
-		cStart, cEnd := c.StartLine, max(c.EndLine, c.StartLine)
-		if fStart <= cEnd && cStart <= fEnd {
-			return c, true
-		}
-	}
-	return core.Finding{}, false
 }

@@ -242,3 +242,53 @@ func TestFindingPromptByGrade(t *testing.T) {
 		})
 	}
 }
+
+// dupLLM keeps every finding; for prompts that list overlapping findings it
+// answers duplicate_of with the ID after "- ID " (or a bogus ID when bogus).
+type dupLLM struct{ bogus bool }
+
+func (dupLLM) Name() string { return "dup" }
+func (d dupLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	prompt := req.Messages[len(req.Messages)-1].Content
+	id := between(prompt, "- ID ", " [")
+	if id == "" {
+		return &llm.CompletionResponse{Content: `{"verdict":"keep","reason":"real"}`}, nil
+	}
+	if d.bogus {
+		id = "not-shown"
+	}
+	return &llm.CompletionResponse{Content: `{"verdict":"keep","reason":"same as the aislop finding","duplicate_of":"` + id + `"}`}, nil
+}
+
+func TestPipelineDropsSkepticJudgedDuplicates(t *testing.T) {
+	findings := []core.Finding{
+		{ID: "aislop", File: "t.ts", StartLine: 5, EndLine: 8, Grade: core.GradeObserved, Severity: core.SeverityMedium},
+		{ID: "llm-dup", File: "t.ts", StartLine: 6, EndLine: 7, Grade: core.GradeInferred, Severity: core.SeverityMedium},
+		{ID: "llm-elsewhere", File: "t.ts", StartLine: 30, Grade: core.GradeInferred, Severity: core.SeverityLow},
+	}
+	tests := []struct {
+		name     string
+		bogus    bool
+		wantKept string
+	}{
+		{"named duplicate dropped", false, "aislop,llm-elsewhere"},
+		{"unknown duplicate_of ignored", true, "aislop,llm-dup,llm-elsewhere"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &Pipeline{Workers: 2, Skeptic: &Skeptic{LLM: dupLLM{bogus: tt.bogus}, Repo: RepoFS{Root: t.TempDir()}, MaxTurns: 2}}
+			kept, _, err := p.Verify(context.Background(), findings, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, f := range kept {
+				ids = append(ids, f.ID)
+			}
+			sort.Strings(ids)
+			if strings.Join(ids, ",") != tt.wantKept {
+				t.Fatalf("kept %v, want %s (rejections %+v)", ids, tt.wantKept, p.Rejections())
+			}
+		})
+	}
+}
