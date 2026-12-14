@@ -371,3 +371,43 @@ func TestOpenAICompatSendsExtraHeaders(t *testing.T) {
 		t.Fatalf("session=%q auth=%q", gotSess, gotAuth)
 	}
 }
+
+func TestMeteredOutputTokens(t *testing.T) {
+	tests := []struct {
+		name    string
+		minOut  int
+		reqMax  int
+		resp    *CompletionResponse
+		wantMax int
+		wantErr error
+	}{
+		{name: "default when unset", reqMax: 0, wantMax: DefaultMaxTokens},
+		{name: "floor raises default", minOut: 16000, reqMax: 0, wantMax: 16000},
+		{name: "floor raises small explicit", minOut: 16000, reqMax: 1500, wantMax: 16000},
+		{name: "floor never lowers", minOut: 2000, reqMax: 8000, wantMax: 8000},
+		{name: "openai length is truncation", reqMax: 100, wantMax: 100,
+			resp: &CompletionResponse{StopReason: "length"}, wantErr: ErrOutputTruncated},
+		{name: "anthropic max_tokens is truncation", reqMax: 100, wantMax: 100,
+			resp: &CompletionResponse{StopReason: "max_tokens", Content: `{"verdict":`}, wantErr: ErrOutputTruncated},
+		{name: "tool call at the limit is not an answer", reqMax: 100, wantMax: 100,
+			resp: &CompletionResponse{StopReason: "length", ToolCalls: []ToolCall{{ID: "1", Name: "x"}}}},
+		{name: "normal stop", reqMax: 100, wantMax: 100, resp: &CompletionResponse{StopReason: "stop", Content: "ok"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			inner := &scripted{model: "claude-haiku-4-5"}
+			if tt.resp != nil {
+				inner.resps = []*CompletionResponse{tt.resp}
+			}
+			m := NewMetered(inner, 100, nil)
+			m.SetMinOutputTokens(tt.minOut)
+			_, err := m.Complete(context.Background(), CompletionRequest{MaxTokens: tt.reqMax, Messages: []Message{{Role: "user", Content: "hi"}}})
+			if tt.wantErr == nil && err != nil || tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if got := inner.reqs[0].MaxTokens; got != tt.wantMax {
+				t.Fatalf("MaxTokens sent = %d, want %d", got, tt.wantMax)
+			}
+		})
+	}
+}

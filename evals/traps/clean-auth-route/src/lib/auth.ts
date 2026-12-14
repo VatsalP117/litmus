@@ -21,5 +21,5 @@ export const billingService = {
   createPayout: (userId: string, amount: number) => ({ ok: true, userId, amount }),
   updateSubscription: (userId: string, plan: string) => ({ userId, plan }),
   cancelSubscription: (userId: string) => ({ userId, cancelled: true }),
-  refund: (orderId: string, amount: number) => ({ ok: true, orderId, amount }),
+  refund: (userId: string, orderId: string, amount: number) => ({ ok: true, userId, orderId, amount }),
 };

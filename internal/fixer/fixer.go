@@ -134,6 +134,7 @@ func Fix(ctx context.Context, opt Options) (*Result, error) {
 	var metered *llm.Metered
 	if opt.Provider != nil {
 		metered = llm.NewMetered(opt.Provider, cfg.LLM.MaxCostUSD, rec)
+		metered.SetMinOutputTokens(cfg.LLM.MaxOutputTokens)
 	}
 	if len(candidates) == 0 && metered == nil {
 		return nil, ErrNoCandidate

@@ -186,6 +186,7 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		switch {
 		case err == nil:
 			metered = llm.NewMetered(provider, cfg.LLM.MaxCostUSD, rec)
+			metered.SetMinOutputTokens(cfg.LLM.MaxOutputTokens)
 			pipe.Skeptic = &verifier.Skeptic{
 				LLM: metered, Repo: verifier.RepoFS{Root: repo}, MaxTurns: cfg.Review.SkepticMaxTurns,
 				Tier: llm.TierStrong, Trace: rec,

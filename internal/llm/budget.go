@@ -30,6 +30,8 @@ type Metered struct {
 	maxUSD float64
 	rec    *trace.Recorder
 
+	minOut int // floor for every call's MaxTokens (llm.max_output_tokens)
+
 	mu       sync.Mutex
 	spent    float64 // actual + outstanding reservations
 	actual   float64
@@ -43,6 +45,14 @@ const DefaultMaxTokens = 4096
 func NewMetered(inner Provider, maxUSD float64, rec *trace.Recorder) *Metered {
 	return &Metered{inner: inner, maxUSD: maxUSD, rec: rec}
 }
+
+// ErrOutputTruncated means the model hit max_tokens before finishing its
+// answer (often because a reasoning model spent the budget thinking).
+var ErrOutputTruncated = errors.New("llm: model output truncated at max_tokens")
+
+// SetMinOutputTokens raises every later call's MaxTokens to at least n
+// (llm.max_output_tokens). n <= 0 leaves calls unchanged.
+func (m *Metered) SetMinOutputTokens(n int) { m.minOut = n }
 
 func (m *Metered) Name() string { return m.inner.Name() }
 
@@ -63,6 +73,9 @@ func (m *Metered) Calls() int {
 func (m *Metered) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
 	if req.MaxTokens <= 0 {
 		req.MaxTokens = DefaultMaxTokens
+	}
+	if m.minOut > req.MaxTokens {
+		req.MaxTokens = m.minOut
 	}
 	model := ""
 	if r, ok := m.inner.(ModelResolver); ok {
@@ -113,6 +126,10 @@ func (m *Metered) Complete(ctx context.Context, req CompletionRequest) (*Complet
 	m.actual += cost
 	m.mu.Unlock()
 
+	if err == nil && resp != nil && len(resp.ToolCalls) == 0 && truncated(resp.StopReason) {
+		err = fmt.Errorf("%w: %s stopped after %d output tokens (max_tokens=%d) before finishing; raise llm.max_output_tokens",
+			ErrOutputTruncated, model, resp.Usage.OutputTokens, req.MaxTokens)
+	}
 	m.record("completion", req, model, resp, dur, err, map[string]any{"price_known": known, "reserve_usd": reserve})
 	return resp, err
 }
@@ -176,4 +193,10 @@ func shortHash(s string) string {
 	}
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:8])
+}
+
+// truncated reports whether a stop reason means the output-token limit was
+// hit: "length" (OpenAI-compatible) or "max_tokens" (Anthropic).
+func truncated(stopReason string) bool {
+	return stopReason == "length" || stopReason == "max_tokens"
 }

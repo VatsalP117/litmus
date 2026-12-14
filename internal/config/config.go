@@ -28,6 +28,10 @@ type LLMConfig struct {
 	FastModel       string  `json:"fast_model" yaml:"fast_model"`
 	StrongModel     string  `json:"strong_model" yaml:"strong_model"`
 	MaxCostUSD      float64 `json:"max_cost_usd" yaml:"max_cost_usd"`
+	// MaxOutputTokens raises every call's output-token limit to at least this
+	// (0 keeps each call's own default, 4096 for agents). Reasoning models
+	// spend part of it on hidden reasoning; 16000 is a safe value for them.
+	MaxOutputTokens int `json:"max_output_tokens,omitempty" yaml:"max_output_tokens"`
 	// Headers are extra non-secret HTTP headers sent with every provider call
 	// (e.g. gateway routing headers). Never put API keys here.
 	Headers map[string]string `json:"headers,omitempty" yaml:"headers"`
@@ -168,6 +172,9 @@ func (c Config) Validate() error {
 	case "anthropic", "openai_compat":
 	default:
 		errs = append(errs, fmt.Errorf("llm.default_provider must be anthropic or openai_compat, got %q", c.LLM.DefaultProvider))
+	}
+	if c.LLM.MaxOutputTokens < 0 {
+		errs = append(errs, fmt.Errorf("llm.max_output_tokens must be >= 0, got %d", c.LLM.MaxOutputTokens))
 	}
 	if c.LLM.MaxCostUSD < 0 {
 		errs = append(errs, fmt.Errorf("llm.max_cost_usd must be >= 0, got %v", c.LLM.MaxCostUSD))
