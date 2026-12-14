@@ -18,8 +18,9 @@ const SchemaVersion = "litmus.eval/v1"
 
 // Settings records what the run was configured with.
 type Settings struct {
-	// LLM is "off" (deterministic analyzers only) or "auto" (the Skeptic and
-	// LLM-assisted steps run when credentials are present).
+	// LLM is "off" (deterministic analyzers only), "auto" (the Skeptic and
+	// LLM-assisted steps run when credentials are present) or "baseline" (a
+	// plain-LLM reviewer instead of Litmus, scored on location only).
 	LLM       string `json:"llm"`
 	Tolerance int    `json:"tolerance_lines"`
 	Offline   bool   `json:"offline"`
@@ -253,6 +254,9 @@ func (sc *Scorecard) WriteMarkdown(w io.Writer) error {
 		sc.Suite, sc.LitmusVersion, sc.Settings.LLM, sc.Settings.Tolerance, sc.Fingerprint)
 	p("Recall = expected findings caught / expected. Precision = kept findings that match ground truth / kept findings. ")
 	p("Clean PRs must get zero comments. Cost and latency vary between runs; every other number is reproducible with the LLM off (same fingerprint).\n\n")
+	if sc.Settings.LLM == "baseline" {
+		p("**Baseline, not Litmus:** each case was reviewed by one plain LLM call (same model and diff as Litmus's llmreview, no tools, analyzers or Skeptic, capped at review.max_comments). Expectations are matched on file and lines only, ignoring the analyzer and grade they name.\n\n")
+	}
 	if sc.Settings.LLM == "off" {
 		p("The LLM was off, so the Skeptic did not run: findings it would cross-examine are kept unverified, and intentional exceptions it would drop count as false positives.\n\n")
 	}

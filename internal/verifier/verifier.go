@@ -59,3 +59,42 @@ func RankAndCap(findings []core.Finding, maxComments int) (kept []core.Finding, 
 
 	return deduped, dropped
 }
+
+// DropCovered removes GradeInferred findings whose line range overlaps a
+// higher-grade finding in the same file: the deterministic finding already
+// says it with stronger evidence, and a second comment on the same lines is
+// noise. It runs after the Skeptic, so a covering finding the Skeptic refuted
+// does not suppress anything. Order of the survivors is preserved.
+func DropCovered(findings []core.Finding) (kept []core.Finding, dropped []Rejection) {
+	for _, f := range findings {
+		if f.Grade != core.GradeInferred {
+			kept = append(kept, f)
+			continue
+		}
+		if c, ok := coveredBy(f, findings); ok {
+			dropped = append(dropped, Rejection{
+				Finding: f,
+				Reason: fmt.Sprintf("covered by %s finding %s on %s:%d-%d",
+					c.Grade, c.ID, c.File, c.StartLine, max(c.EndLine, c.StartLine)),
+				By: "policy",
+			})
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return kept, dropped
+}
+
+func coveredBy(f core.Finding, all []core.Finding) (core.Finding, bool) {
+	fStart, fEnd := f.StartLine, max(f.EndLine, f.StartLine)
+	for _, c := range all {
+		if c.Grade <= f.Grade || c.File != f.File {
+			continue
+		}
+		cStart, cEnd := c.StartLine, max(c.EndLine, c.StartLine)
+		if fStart <= cEnd && cStart <= fEnd {
+			return c, true
+		}
+	}
+	return core.Finding{}, false
+}

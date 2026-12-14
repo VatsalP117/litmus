@@ -223,3 +223,22 @@ func sorted(s []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+func TestFindingPromptByGrade(t *testing.T) {
+	tests := []struct {
+		grade core.EvidenceGrade
+		want  string
+		not   string
+	}{
+		{core.GradeInferred, "pre-existing siblings", "accurate as a statistic"},
+		{core.GradeObserved, "accurate as a statistic", "drafted by an LLM reviewer"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.grade.String(), func(t *testing.T) {
+			p := findingPrompt(core.Finding{Grade: tt.grade, File: "a.ts", StartLine: 1, Title: "x"})
+			if !strings.Contains(p, tt.want) || strings.Contains(p, tt.not) {
+				t.Fatalf("prompt for %s:\n%s", tt.grade, p)
+			}
+		})
+	}
+}

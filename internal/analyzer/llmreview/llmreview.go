@@ -233,6 +233,18 @@ var skipPath = regexp.MustCompile(`(^|/)(package-lock\.json|npm-shrinkwrap\.json
 
 // buildPrompt renders the diff with new-file line numbers so the model can
 // cite them, and returns the files findings may point at.
+// RenderDiff returns the pull-request diff exactly as the llmreview analyzer
+// shows it to the model (new-file line numbers, size-capped). The eval
+// harness uses it so a plain-LLM baseline sees the same input.
+func RenderDiff(diffs []core.FileDiff) (prompt string, files []string) {
+	p, m := buildPrompt(diffs)
+	for f := range m {
+		files = append(files, f)
+	}
+	sort.Strings(files)
+	return p, files
+}
+
 func buildPrompt(diffs []core.FileDiff) (string, map[string]*changedFile) {
 	files := map[string]*changedFile{}
 	var b strings.Builder

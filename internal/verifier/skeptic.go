@@ -42,6 +42,7 @@ Drop the finding only when the repository gives a concrete reason the flagged co
 - The deviation is an intentional, legitimate exception: e.g. a public health/liveness/readiness endpoint, a public webhook that verifies its own signature, a login or signup route that cannot require an existing session, a deliberately unauthenticated public read of non-sensitive data.
 - The required behavior is already provided another way (a wrapper, middleware, decorator, or caller enforces it), and you found where.
 - The finding misreads the code (e.g. the call is present under another name or alias).
+- For a finding drafted by an LLM reviewer (grade INFERRED): the flagged code follows an established convention of the existing codebase rather than departing from it. Compare it with its pre-existing siblings (the other functions in the same directory or of the same kind); if they handle the same concern in the same way (the same data access, authorization scope, input handling or error handling), the pull request introduced no new defect, so drop it. Name the siblings you compared in the evidence.
 
 Keep the finding when the flagged code performs sensitive, user-scoped, or state-changing work without the safeguard its siblings use, or when you cannot find concrete evidence that the omission is safe. A comment or name that merely asserts the code is fine is weak evidence: check that what the code actually does is consistent with being an exception. Do not drop a finding because the fix is easy or the code is new.
 
@@ -114,6 +115,10 @@ func findingPrompt(f core.Finding) string {
 		f.Analyzer, f.Grade, f.File, f.StartLine, f.EndLine, f.Title, f.Body)
 	if f.Proof != "" {
 		fmt.Fprintf(&b, "Deterministic proof: %s\n", f.Proof)
+	}
+	if f.Grade == core.GradeInferred {
+		b.WriteString("\nThis finding was drafted by an LLM reviewer and has no deterministic proof. First check whether it is real at all, then compare the flagged code with its pre-existing siblings: drop it if they do the same thing, since the pull request then follows the codebase's convention. Investigate, then answer with the JSON object.")
+		return b.String()
 	}
 	b.WriteString("\nThe proof was computed by deterministic code and is accurate as a statistic. Your question is whether this deviation is a real defect or a legitimate, intentional exception. Investigate, then answer with the JSON object.")
 	return b.String()
@@ -188,14 +193,18 @@ func (p *Pipeline) Verify(ctx context.Context, raw []core.Finding, maxComments i
 			skepticDropped++
 		}
 	}
+	survivors, covered := DropCovered(survivors)
+	for _, c := range covered {
+		p.reject(c.Finding, c.Reason, "policy")
+	}
 	kept, capDropped := RankAndCap(survivors, maxComments)
 	if p.Trace != nil {
 		p.Trace.Record("verifier", "pipeline", "verification complete", 0, map[string]any{
 			"raw": len(raw), "duplicates": dupDropped, "skeptic_dropped": skepticDropped,
-			"cap_dropped": capDropped, "kept": len(kept), "max_comments": maxComments,
+			"covered_dropped": len(covered), "cap_dropped": capDropped, "kept": len(kept), "max_comments": maxComments,
 		})
 	}
-	return kept, dupDropped + skepticDropped + capDropped, nil
+	return kept, dupDropped + skepticDropped + len(covered) + capDropped, nil
 }
 
 // judge returns whether to keep f.

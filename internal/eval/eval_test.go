@@ -13,6 +13,7 @@ import (
 
 	"github.com/vatsalpatel/litmus/internal/core"
 	"github.com/vatsalpatel/litmus/internal/evalcase"
+	"github.com/vatsalpatel/litmus/internal/llm"
 	"github.com/vatsalpatel/litmus/internal/review"
 	"github.com/vatsalpatel/litmus/internal/verifier"
 )
@@ -277,5 +278,53 @@ func TestRunFilters(t *testing.T) {
 	opt.Cases, opt.Kind = nil, "weird"
 	if _, err := Run(context.Background(), opt); err == nil {
 		t.Fatal("unknown kind accepted")
+	}
+}
+
+// fixedLLM answers every call with the same text.
+type fixedLLM struct{ answer string }
+
+func (fixedLLM) Name() string                  { return "fixed" }
+func (fixedLLM) ModelFor(llm.ModelTier) string { return "claude-haiku-4-5" } // priced, so the budget allows it
+func (m fixedLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	if req.Tier != llm.TierStrong || len(req.Tools) != 0 || !strings.Contains(req.Messages[0].Content, "src/a.ts") {
+		return nil, errors.New("unexpected baseline request")
+	}
+	return &llm.CompletionResponse{Content: m.answer, Model: "fixed"}, nil
+}
+
+func TestRunBaseline(t *testing.T) {
+	suite := fakeSuite(t)
+	answer := `{"findings":[{"file":"src/a.ts","start_line":1,"end_line":1,"severity":"high","title":"changed constant"},
+		{"file":"src/elsewhere.ts","start_line":3,"severity":"low","title":"not in the diff"}]}`
+	opt := Options{Suite: suite, Cases: []string{"bug", "clean"}, CacheDir: t.TempDir(), Offline: true, Version: "test",
+		Baseline: true, ReviewTemplate: review.Options{Provider: fixedLLM{answer}}}
+	sc, err := Run(context.Background(), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.Settings.LLM != "baseline" {
+		t.Fatalf("settings = %+v", sc.Settings)
+	}
+	for _, c := range sc.Cases {
+		if c.Status != StatusOK || c.Score.Findings != 1 {
+			t.Fatalf("%s: status %s err %q findings %+v", c.Name, c.Status, c.Error, c.Findings)
+		}
+		if c.Findings[0].Analyzer != BaselineAnalyzer || c.Findings[0].Grade != core.GradeInferred.String() {
+			t.Fatalf("%s: finding %+v", c.Name, c.Findings[0])
+		}
+		switch c.Name {
+		case "bug": // expectation names analyzer "mutation"; baseline matches on location only
+			if c.Score.Caught != 1 || c.Score.FalsePos != 0 {
+				t.Fatalf("bug score %+v", c.Score)
+			}
+		case "clean":
+			if c.Score.FalsePos != 1 {
+				t.Fatalf("clean score %+v", c.Score)
+			}
+		}
+	}
+	if _, err := Run(context.Background(), Options{Suite: suite, Baseline: true, NoLLM: true}); err == nil {
+		t.Fatal("baseline with --no-llm must be refused")
 	}
 }

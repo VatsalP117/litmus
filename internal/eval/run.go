@@ -39,6 +39,10 @@ type Options struct {
 	Offline bool
 	// NoLLM disables the LLM (Skeptic and LLM-assisted analyzer steps).
 	NoLLM bool
+	// Baseline replaces the Litmus pipeline with a plain-LLM reviewer (one
+	// call, same model and diff, no tools/analyzers/Skeptic) and scores it on
+	// location only, for comparison.
+	Baseline bool
 	// Tolerance is the line slack for matching (default DefaultTolerance).
 	Tolerance int
 	// CaseTimeout bounds one case's review (default 10m).
@@ -93,9 +97,15 @@ func Run(ctx context.Context, opt Options) (*Scorecard, error) {
 	if opt.CaseTimeout <= 0 {
 		opt.CaseTimeout = 10 * time.Minute
 	}
+	if opt.Baseline && opt.NoLLM {
+		return nil, errors.New("eval: --baseline needs the LLM; drop --no-llm")
+	}
 	runReview := opt.RunReview
 	if runReview == nil {
 		runReview = review.Run
+		if opt.Baseline {
+			runReview = BaselineReview
+		}
 	}
 	logw := opt.Log
 	if logw == nil {
@@ -124,7 +134,7 @@ func Run(ctx context.Context, opt Options) (*Scorecard, error) {
 
 	sc := &Scorecard{
 		Schema: SchemaVersion, LitmusVersion: opt.Version, Suite: filepath.ToSlash(opt.Suite),
-		Settings: Settings{LLM: llmSetting(opt.NoLLM), Tolerance: opt.Tolerance, Offline: opt.Offline},
+		Settings: Settings{LLM: llmSetting(opt.NoLLM, opt.Baseline), Tolerance: opt.Tolerance, Offline: opt.Offline},
 	}
 	for i, c := range cases {
 		if ctx.Err() != nil {
@@ -145,7 +155,10 @@ func Run(ctx context.Context, opt Options) (*Scorecard, error) {
 	return sc, nil
 }
 
-func llmSetting(noLLM bool) string {
+func llmSetting(noLLM, baseline bool) string {
+	if baseline {
+		return "baseline"
+	}
 	if noLLM {
 		return "off"
 	}
@@ -267,7 +280,11 @@ func runCase(ctx context.Context, c *evalcase.Case, opt Options, traceDir string
 			cr.Notes = append(cr.Notes, clean(l))
 		}
 	}
-	cr.Score, cr.Expected, cr.Findings = ScoreCase(repo.Expect.Kept, c.Expect.DroppedBySkeptic,
+	exp := repo.Expect.Kept
+	if opt.Baseline {
+		exp = locationOnly(exp)
+	}
+	cr.Score, cr.Expected, cr.Findings = ScoreCase(exp, c.Expect.DroppedBySkeptic,
 		rep.Findings, rep.UnverifiedIDs, opt.Tolerance)
 	return cr
 }

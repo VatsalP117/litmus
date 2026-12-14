@@ -31,6 +31,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	noLLM := fs.Bool("no-llm", false, "Run deterministic analyzers only (reproducible scorecard)")
 	tolerance := fs.Int("tolerance", eval.DefaultTolerance, "Line slack when matching a finding to an expected location")
 	caseTimeout := fs.Duration("case-timeout", 10*time.Minute, "Timeout for one case")
+	baseline := fs.Bool("baseline", false, "Score a plain-LLM reviewer (one call, same model and diff, no Litmus analyzers/Skeptic) instead of Litmus")
 	cfgPath := fs.String("config", "", "Config file applied to every case (default: each case's own .litmus.yaml, else built-in defaults)")
 	strict := fs.Bool("strict", false, "Exit 1 unless every synthetic bug is caught, every clean synthetic PR gets no comment, and no case errors")
 	if err := fs.Parse(args); err != nil {
@@ -42,7 +43,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 
 	sc, err := eval.Run(ctx, eval.Options{
 		Suite: *suite, Cases: splitList(*cases), Kind: *kind, OutDir: *out, CacheDir: *cache,
-		Offline: *offline, NoLLM: *noLLM, Tolerance: *tolerance, CaseTimeout: *caseTimeout,
+		Offline: *offline, NoLLM: *noLLM, Baseline: *baseline, Tolerance: *tolerance, CaseTimeout: *caseTimeout,
 		Version: version, Log: stderr,
 		ReviewTemplate: review.Options{ConfigPath: *cfgPath},
 	})
