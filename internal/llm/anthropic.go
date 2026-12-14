@@ -25,6 +25,7 @@ type Anthropic struct {
 	APIKey  string
 	BaseURL string
 	Models  Models
+	Headers map[string]string // extra non-secret headers sent on every call
 	Client  *http.Client
 }
 
@@ -178,10 +179,12 @@ func (a *Anthropic) Complete(ctx context.Context, req CompletionRequest) (*Compl
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{
-		"x-api-key":         a.APIKey,
-		"anthropic-version": AnthropicAPIVersion,
+	headers := make(map[string]string, len(a.Headers)+2)
+	for k, v := range a.Headers {
+		headers[k] = v
 	}
+	headers["x-api-key"] = a.APIKey
+	headers["anthropic-version"] = AnthropicAPIVersion
 	var resp anthResponse
 	if err := postJSON(ctx, a.Client, "anthropic", a.BaseURL+"/v1/messages", headers, body, &resp); err != nil {
 		return nil, err

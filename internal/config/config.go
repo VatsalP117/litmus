@@ -28,6 +28,9 @@ type LLMConfig struct {
 	FastModel       string  `json:"fast_model" yaml:"fast_model"`
 	StrongModel     string  `json:"strong_model" yaml:"strong_model"`
 	MaxCostUSD      float64 `json:"max_cost_usd" yaml:"max_cost_usd"`
+	// Headers are extra non-secret HTTP headers sent with every provider call
+	// (e.g. gateway routing headers). Never put API keys here.
+	Headers map[string]string `json:"headers,omitempty" yaml:"headers"`
 }
 
 type ReviewConfig struct {

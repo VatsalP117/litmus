@@ -225,6 +225,7 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
   - `anthropic.go`: Native Anthropic Messages API with `cache_control` prompt caching + tool use.
   - `openai_compat.go`: Standard `/v1/chat/completions` client supporting OpenAI, OpenRouter, Gemini OpenAI-compat endpoint, and local Ollama via configurable `base_url`.
 - *(Amended in Phase 1)* Config additions: `llm.api_key_env` (env var holding the key; keys are never read from YAML), `llm.base_url` now applies to either provider, `review.skeptic_max_turns` (default `6`). Unknown YAML keys are rejected.
+- *(Amended)* `llm.headers`: optional map of extra non-secret HTTP headers sent with every provider call; credential/protocol headers (`Authorization`, `X-Api-Key`, `Anthropic-Version`, ...) are refused. When `base_url` is on `opencode.ai`, a random per-run `x-opencode-session` header is added unless configured (the OpenCode Go gateway rejects requests without one). `litmus eval --config FILE` applies one config to every case.
 - **Tiered Routing:**
   - `fast_model`: fuzz seed generation, triage summary, deduplication helpers.
   - `strong_model`: Skeptic cross-examination, `llmreview` deep pass, verified test/fix suggestions.

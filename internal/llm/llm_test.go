@@ -314,3 +314,60 @@ func TestFromConfig(t *testing.T) {
 		t.Fatalf("local endpoint needs no key: %v %v", p, err)
 	}
 }
+
+func TestRequestHeaders(t *testing.T) {
+	tests := []struct {
+		name     string
+		baseURL  string
+		headers  map[string]string
+		wantErr  bool
+		wantKeys []string
+		wantSess bool
+	}{
+		{name: "none", baseURL: "https://api.openai.com/v1"},
+		{name: "custom", baseURL: "https://openrouter.ai/api/v1", headers: map[string]string{"http-referer": "x"}, wantKeys: []string{"Http-Referer"}},
+		{name: "opencode auto session", baseURL: "https://opencode.ai/inference/go/openai/v1", wantKeys: []string{"X-Opencode-Session"}, wantSess: true},
+		{name: "opencode explicit session kept", baseURL: "https://opencode.ai/inference/go/openai/v1", headers: map[string]string{"x-opencode-session": "fixed"}, wantKeys: []string{"X-Opencode-Session"}},
+		{name: "auth refused", headers: map[string]string{"authorization": "Bearer k"}, wantErr: true},
+		{name: "api key refused", headers: map[string]string{"X-API-KEY": "k"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := requestHeaders(config.LLMConfig{BaseURL: tt.baseURL, Headers: tt.headers})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if len(got) != len(tt.wantKeys) {
+				t.Fatalf("got %v, want keys %v", got, tt.wantKeys)
+			}
+			for _, k := range tt.wantKeys {
+				if _, ok := got[k]; !ok {
+					t.Fatalf("missing %s in %v", k, got)
+				}
+			}
+			if tt.wantSess && !strings.HasPrefix(got["X-Opencode-Session"], "litmus-") {
+				t.Fatalf("session = %q", got["X-Opencode-Session"])
+			}
+			if v, ok := tt.headers["x-opencode-session"]; ok && got["X-Opencode-Session"] != v {
+				t.Fatalf("explicit session overridden: %v", got)
+			}
+		})
+	}
+}
+
+func TestOpenAICompatSendsExtraHeaders(t *testing.T) {
+	var gotSess, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSess, gotAuth = r.Header.Get("X-Opencode-Session"), r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"model":"m","choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+	o := NewOpenAICompat("sk", srv.URL+"/v1", Models{Strong: "m"})
+	o.Headers = map[string]string{"X-Opencode-Session": "s1", "Authorization": "ignored"}
+	if _, err := o.Complete(context.Background(), CompletionRequest{Tier: TierStrong, Messages: []Message{{Role: "user", Content: "hi"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if gotSess != "s1" || gotAuth != "Bearer sk" {
+		t.Fatalf("session=%q auth=%q", gotSess, gotAuth)
+	}
+}

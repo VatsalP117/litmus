@@ -19,6 +19,7 @@ type OpenAICompat struct {
 	APIKey  string // optional (e.g. local Ollama)
 	BaseURL string // includes the version path, e.g. https://api.openai.com/v1
 	Models  Models
+	Headers map[string]string // extra non-secret headers sent on every call
 	Client  *http.Client
 }
 
@@ -146,7 +147,10 @@ func (o *OpenAICompat) Complete(ctx context.Context, req CompletionRequest) (*Co
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{}
+	headers := make(map[string]string, len(o.Headers)+1)
+	for k, v := range o.Headers {
+		headers[k] = v
+	}
 	if o.APIKey != "" {
 		headers["Authorization"] = "Bearer " + o.APIKey
 	}

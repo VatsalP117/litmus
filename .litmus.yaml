@@ -6,6 +6,11 @@ llm:
   fast_model: claude-haiku-4-5
   strong_model: claude-sonnet-4-6
   max_cost_usd: 0.25
+  # headers: {}               # optional extra non-secret HTTP headers (auth headers are refused)
+  # OpenCode Go example: default_provider: openai_compat,
+  #   base_url: https://opencode.ai/inference/go/openai/v1, api_key_env: OPENCODE_API_KEY,
+  #   fast_model: deepseek-v4.1-flash, strong_model: glm-5.4
+  #   (x-opencode-session is set per run automatically for opencode.ai)
 
 review:
   max_comments: 5

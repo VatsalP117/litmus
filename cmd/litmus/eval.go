@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/vatsalpatel/litmus/internal/eval"
+	"github.com/vatsalpatel/litmus/internal/review"
 )
 
 func runEval(args []string) {
@@ -30,6 +31,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	noLLM := fs.Bool("no-llm", false, "Run deterministic analyzers only (reproducible scorecard)")
 	tolerance := fs.Int("tolerance", eval.DefaultTolerance, "Line slack when matching a finding to an expected location")
 	caseTimeout := fs.Duration("case-timeout", 10*time.Minute, "Timeout for one case")
+	cfgPath := fs.String("config", "", "Config file applied to every case (default: each case's own .litmus.yaml, else built-in defaults)")
 	strict := fs.Bool("strict", false, "Exit 1 unless every synthetic bug is caught, every clean synthetic PR gets no comment, and no case errors")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -42,6 +44,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 		Suite: *suite, Cases: splitList(*cases), Kind: *kind, OutDir: *out, CacheDir: *cache,
 		Offline: *offline, NoLLM: *noLLM, Tolerance: *tolerance, CaseTimeout: *caseTimeout,
 		Version: version, Log: stderr,
+		ReviewTemplate: review.Options{ConfigPath: *cfgPath},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "litmus eval: %v\n", err)

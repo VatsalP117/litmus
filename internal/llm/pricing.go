@@ -26,6 +26,13 @@ var knownPrices = map[string]Price{
 	"claude-sonnet-4-6": {Input: 3, Output: 15},
 	"claude-haiku-5-5":  {Input: 0.10, Output: 0.50},
 	"claude-haiku-4-5":  {Input: 1, Output: 5},
+
+	// OpenCode Go list prices (openai_compat via opencode.ai/inference/go).
+	"deepseek-v4.1-flash": {Input: 0.15, Output: 0.60, CacheRead: 0.003},
+	"deepseek-v4-pro":     {Input: 0.66, Output: 1.98},
+	"glm-5.4":             {Input: 1.4, Output: 4.4},
+	"glm-5.3-flash":       {Input: 0.15, Output: 0.50},
+	"kimi-k3.1-pro":       {Input: 2, Output: 10},
 }
 
 // UnknownModelPrice is deliberately pessimistic so the hard budget still binds

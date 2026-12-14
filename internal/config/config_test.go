@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,8 +19,17 @@ func TestParse(t *testing.T) {
 			name: "empty file keeps defaults",
 			yaml: "",
 			check: func(t *testing.T, c Config) {
-				if c != Default() {
+				if !reflect.DeepEqual(c, Default()) {
 					t.Fatalf("expected defaults, got %+v", c)
+				}
+			},
+		},
+		{
+			name: "llm headers parse",
+			yaml: "llm:\n  headers:\n    x-opencode-session: abc\n",
+			check: func(t *testing.T, c Config) {
+				if c.LLM.Headers["x-opencode-session"] != "abc" {
+					t.Fatalf("headers = %v", c.LLM.Headers)
 				}
 			},
 		},
@@ -79,7 +89,7 @@ func TestParse(t *testing.T) {
 func TestLoadForRepo(t *testing.T) {
 	dir := t.TempDir()
 	c, path, err := LoadForRepo(dir)
-	if err != nil || path != "" || c != Default() {
+	if err != nil || path != "" || !reflect.DeepEqual(c, Default()) {
 		t.Fatalf("missing file: got %+v %q %v", c, path, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("review:\n  max_comments: 2\n"), 0o644); err != nil {
