@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
@@ -76,7 +78,7 @@ type session struct {
 	timeout  time.Duration
 	baseSHA  string
 	headSHA  string
-	executed int
+	executed atomic.Int64
 }
 
 // Run implements analyzer.Analyzer.
@@ -140,7 +142,7 @@ func (a *Analyzer) Run(ctx context.Context, rc *analyzer.ReviewContext) ([]core.
 			findings = append(findings, *f)
 		}
 	}
-	rc.Stats.Update(func(st *core.ReviewStats) { st.FuzzInputsRun += s.executed })
+	rc.Stats.Update(func(st *core.ReviewStats) { st.FuzzInputsRun += int(s.executed.Load()) })
 	if len(findings) == 0 && len(errs) > 0 && len(errs) == len(targets) {
 		return nil, fmt.Errorf("difffuzz: %w", errors.Join(errs...))
 	}
@@ -287,13 +289,24 @@ func (s *session) shrink(ctx context.Context, sym lang.SymbolInfo, in json.RawMe
 
 // runBoth runs the same inputs on base and head and returns aligned outcomes.
 func (s *session) runBoth(ctx context.Context, sym lang.SymbolInfo, inputs []json.RawMessage) ([]lang.FuzzOutcome, []lang.FuzzOutcome, error) {
-	base, err := s.run(ctx, s.base, sym, inputs)
-	if err != nil {
-		return nil, nil, fmt.Errorf("base: %w", err)
+	// Base and head live in separate worktrees, so they run concurrently.
+	var (
+		base, head       []lang.FuzzOutcome
+		baseErr, headErr error
+		wg               sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		base, baseErr = s.run(ctx, s.base, sym, inputs)
+	}()
+	head, headErr = s.run(ctx, s.head, sym, inputs)
+	wg.Wait()
+	if baseErr != nil {
+		return nil, nil, fmt.Errorf("base: %w", baseErr)
 	}
-	head, err := s.run(ctx, s.head, sym, inputs)
-	if err != nil {
-		return nil, nil, fmt.Errorf("head: %w", err)
+	if headErr != nil {
+		return nil, nil, fmt.Errorf("head: %w", headErr)
 	}
 	return base, head, nil
 }
@@ -309,7 +322,7 @@ func (s *session) run(ctx context.Context, wt *git.Worktree, sym lang.SymbolInfo
 	if err != nil {
 		return nil, err
 	}
-	s.executed += len(inputs)
+	s.executed.Add(int64(len(inputs)))
 	outs, perr := lang.ParseFuzzOutput(res.Stdout)
 	if perr != nil {
 		return nil, perr
