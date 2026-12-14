@@ -105,6 +105,12 @@ func fakeMessagesAPI(t *testing.T, calls *atomic.Int32) *httptest.Server {
 			t.Errorf("fake API: missing key or system prompt")
 		}
 		last := req.Messages[len(req.Messages)-1]
+		if strings.Contains(req.System[0].Text, "You are the reviewer in Litmus") {
+			// The llmreview pass: nothing beyond what the deterministic
+			// analyzers already prove.
+			_, _ = io.WriteString(w, `{"model":"claude-sonnet-4-6","stop_reason":"end_turn","content":[{"type":"text","text":"{\"findings\": []}"}],"usage":{"input_tokens":1500,"output_tokens":10}}`)
+			return
+		}
 		usage := `"usage":{"input_tokens":1200,"output_tokens":80,"cache_read_input_tokens":0,"cache_creation_input_tokens":900}`
 		w.Header().Set("Content-Type", "application/json")
 		for _, c := range last.Content {
@@ -174,8 +180,8 @@ func TestPhase1OracleMissingAuth(t *testing.T) {
 	if rep.Stats.FindingsRaw != 2 || rep.Stats.FindingsDropped != 1 || rep.Stats.TotalCostUSD <= 0 {
 		t.Errorf("stats = %+v", rep.Stats)
 	}
-	if calls.Load() != 4 {
-		t.Errorf("LLM calls = %d, want 4 (2 findings x tool turn + verdict)", calls.Load())
+	if calls.Load() != 5 {
+		t.Errorf("LLM calls = %d, want 5 (llmreview + 2 findings x tool turn + verdict)", calls.Load())
 	}
 
 	// A valid trace.json was written with every stage represented.

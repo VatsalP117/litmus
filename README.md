@@ -10,7 +10,8 @@ Litmus pairs deterministic verification engines with an adversarial LLM Skeptic 
 4. **Differential Fuzzing (`difffuzz`)** — Throws adversarial edge-case inputs at modified functions across `base` vs `head` to surface shrunk minimal crash/regression counterexamples.
 5. **AI-Slop & Test-Gaming Detector (`aislop`)** — Catches disabled tests, weakened assertions, catch blocks that swallow errors or assertion failures, utilities re-implemented next to an existing export, and options or members the installed `.d.ts` does not declare (even behind `@ts-ignore`).
 6. **`@litmus fix`** — Reply `@litmus fix` under a finding and Litmus answers with a patch it has verified by execution: no new type errors, related tests pass, and the analyzer no longer reproduces the finding.
-7. **Adversarial Skeptic & Flight Recorder** — Enforces deterministic evidence grades (`PROVEN > OBSERVED > INFERRED`), caps noise (max 5 comments), and writes a full `.litmus/trace.json` + offline `litmus eval` scorecard.
+7. **LLM Review Pass (`llmreview`)** — With an LLM key set, a bounded agent (6 turns, read-only tools: `read_file`, `find_references`, `git_blame`, `read_pkg_types`) looks for logic and edge-case bugs the deterministic engines have no oracle for. Its findings are always graded `INFERRED`, must sit on lines the PR added, and are only posted if the Skeptic fails to refute them.
+8. **Adversarial Skeptic & Flight Recorder** — Enforces deterministic evidence grades (`PROVEN > OBSERVED > INFERRED`), caps noise (max 5 comments), and writes a full `.litmus/trace.json` + offline `litmus eval` scorecard.
 
 ## Quick Start
 ```bash
@@ -18,7 +19,7 @@ CGO_ENABLED=0 go build ./...
 (cd plugins/lang-ts && npm install && npm test)   # builds the TypeScript adapter
 go test -race ./...
 
-# Review the current branch against main (set ANTHROPIC_API_KEY to enable the Skeptic)
+# Review the current branch against main (set ANTHROPIC_API_KEY to enable llmreview and the Skeptic)
 go run ./cmd/litmus check --repo . --base main
 
 # Or review explicit files without git history
@@ -69,7 +70,7 @@ jobs:
       contents: read
       pull-requests: write
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # optional: enables the Skeptic
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # optional: enables llmreview and the Skeptic
 ```
 Litmus posts a single `COMMENT` review: a 10-line evidence card, inline comments on the diff (with ```` ```suggestion ```` blocks for verified patches), and everything else in the review body. Re-runs on the same commit post nothing twice. To preview without posting: `litmus review --pr 12 --dry-run` (with `GITHUB_REPOSITORY` and, for private repos, `GITHUB_TOKEN` set).
 

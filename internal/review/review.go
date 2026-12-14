@@ -20,6 +20,7 @@ import (
 	"github.com/vatsalpatel/litmus/internal/analyzer/aislop"
 	"github.com/vatsalpatel/litmus/internal/analyzer/difffuzz"
 	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
+	"github.com/vatsalpatel/litmus/internal/analyzer/llmreview"
 	"github.com/vatsalpatel/litmus/internal/analyzer/mutation"
 	"github.com/vatsalpatel/litmus/internal/analyzer/openpr"
 	"github.com/vatsalpatel/litmus/internal/config"
@@ -217,12 +218,19 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 		an.Mutation.Enabled = an.Mutation.Enabled && only[mutation.Name]
 		an.DiffFuzz.Enabled = an.DiffFuzz.Enabled && only[difffuzz.Name]
 		an.AISlop.Enabled = an.AISlop.Enabled && only[aislop.Name]
+		an.LLMReview.Enabled = an.LLMReview.Enabled && only[llmreview.Name]
 	}
+	rc.Config.Analyzers.LLMReview.Enabled = an.LLMReview.Enabled
 	if an.Invariants.Enabled {
 		reg.Register(invariants.New())
 	}
 	if an.AISlop.Enabled {
 		reg.Register(aislop.New())
+	}
+	// The LLM review pass needs a provider; its findings are INFERRED and
+	// must survive the Skeptic.
+	if an.LLMReview.Enabled && rc.LLM != nil {
+		reg.Register(llmreview.New())
 	}
 	// Execution-based analyzers need git history to check out worktrees.
 	if len(opt.Files) == 0 && (an.OpenPR.Enabled || an.Mutation.Enabled || an.DiffFuzz.Enabled) {
@@ -255,10 +263,8 @@ func Run(ctx context.Context, opt Options) (*Result, error) {
 			}
 		}
 	}
-	var eligible []analyzer.Analyzer
-	if adapter != nil {
-		eligible = reg.Eligible(adapter)
-	}
+	// Without an adapter only analyzers that need no capabilities run.
+	eligible := reg.Eligible(adapter)
 	raw := runAnalyzers(ctx, eligible, rc, report)
 	res.Raw = raw
 	report.Stats = rc.Stats.Snapshot()
