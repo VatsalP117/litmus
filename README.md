@@ -12,9 +12,22 @@ Litmus pairs deterministic verification engines with an adversarial LLM Skeptic 
 
 ## Quick Start
 ```bash
+# 1. Build the TypeScript LanguageAdapter plugin
+cd plugins/lang-ts && npm install && npm test && cd ../..
+
+# 2. Build & test Go core (zero CGO)
 CGO_ENABLED=0 go build ./...
+go vet ./...
 go test -race ./...
-go run ./cmd/litmus check --help
+
+# 3. Run local review against the missing-auth trap
+go run ./cmd/litmus check --repo ./evals/traps/missing-auth
+
+# 4. Inspect the flight-recorder trace (.litmus/trace.json)
+go run ./cmd/litmus trace --path ./evals/traps/missing-auth/.litmus/trace.json
+
+# 5. Run the multi-trap offline evaluation benchmark suite
+go run ./cmd/litmus eval --suite evals/suite.json --out-json .litmus/eval-scorecard.json --out-md .litmus/eval-scorecard.md
 ```
 
-See [SPEC.md](./SPEC.md) for full architecture and roadmap, and [CLAUDE.md](./CLAUDE.md) for agentic development rules.
+See [docs/architecture.html](./docs/architecture.html) for the interactive architecture & evidence-flow diagram, [SPEC.md](./SPEC.md) for the full specification, and [CLAUDE.md](./CLAUDE.md) for agentic engineering rules.

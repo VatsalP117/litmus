@@ -1,0 +1,7 @@
+{
+  "name": "clean-pr-trap",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/clamp.test.ts"
+  }
+}

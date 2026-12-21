@@ -1,0 +1,89 @@
+{
+  "name": "Litmus Core TypeScript Evaluation Suite",
+  "version": "1.0",
+  "traps": [
+    {
+      "id": "missing-auth",
+      "name": "Missing Auth Invariant + Public Health Exception",
+      "description": "Flags missing requireAuth() on refund.ts (OBSERVED) and drops health.ts via Skeptic.",
+      "mode": "directory",
+      "path": "traps/missing-auth",
+      "expect": {
+        "min_findings": 1,
+        "max_findings": 1,
+        "expected_hits": [
+          {
+            "file": "src/routes/refund.ts",
+            "analyzer": "invariants",
+            "min_grade": "OBSERVED"
+          }
+        ],
+        "forbidden_files": ["src/routes/health.ts"]
+      }
+    },
+    {
+      "id": "clean-pr",
+      "name": "Clean Well-Tested PR (Zero False Positives)",
+      "description": "Properly authenticated route, complete boundary unit tests, and safe pure helper must yield 0 comments.",
+      "mode": "git_fixture",
+      "path": "traps/clean-pr",
+      "expect": {
+        "min_findings": 0,
+        "max_findings": 0
+      }
+    },
+    {
+      "id": "weak-test-mutation",
+      "name": "Weak-Test Boundary Mutation Trap",
+      "description": "Diff-scoped AST mutation testing proves missing boundary/guard test coverage on discount.ts.",
+      "mode": "git_fixture",
+      "path": "traps/weak-test-mutation",
+      "expect": {
+        "min_findings": 1,
+        "max_findings": 5,
+        "expected_hits": [
+          {
+            "file": "src/discount.ts",
+            "analyzer": "mutation",
+            "min_grade": "PROVEN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "edge-case-difffuzz",
+      "name": "Edge-Case Differential Fuzz Crash Trap",
+      "description": "Base vs head differential fuzzing catches empty-string crash in normalizeSlug() with shrunk counterexample.",
+      "mode": "git_fixture",
+      "path": "traps/edge-case-difffuzz",
+      "expect": {
+        "min_findings": 1,
+        "max_findings": 2,
+        "expected_hits": [
+          {
+            "file": "src/normalize.ts",
+            "analyzer": "difffuzz",
+            "min_grade": "PROVEN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clean-merge-openpr",
+      "name": "Clean-Merge Open-PR TypeScript Collision Trap",
+      "description": "Speculative git merge with open PR branch succeeds with zero text conflict but breaks tsc --noEmit.",
+      "mode": "git_fixture",
+      "path": "traps/clean-merge-openpr",
+      "expect": {
+        "min_findings": 1,
+        "max_findings": 2,
+        "expected_hits": [
+          {
+            "analyzer": "openpr",
+            "min_grade": "PROVEN"
+          }
+        ]
+      }
+    }
+  ]
+}

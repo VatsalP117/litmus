@@ -1,0 +1,7 @@
+{
+  "name": "weak-test-mutation-trap",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/discount.test.ts"
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
 	"github.com/vatsalpatel/litmus/internal/analyzer/difffuzz"
@@ -14,8 +15,10 @@ import (
 	"github.com/vatsalpatel/litmus/internal/analyzer/mutation"
 	"github.com/vatsalpatel/litmus/internal/analyzer/openpr"
 	"github.com/vatsalpatel/litmus/internal/engine"
+	"github.com/vatsalpatel/litmus/internal/eval"
 	"github.com/vatsalpatel/litmus/internal/git"
 	"github.com/vatsalpatel/litmus/internal/publisher"
+	"github.com/vatsalpatel/litmus/internal/trace"
 )
 
 const version = "0.1.0"
@@ -32,8 +35,9 @@ func main() {
 	case "review":
 		runReview(os.Args[2:])
 	case "eval":
-		fmt.Fprintln(os.Stderr, "litmus eval (offline benchmark suite): wiring in Phase 4")
-		os.Exit(2)
+		runEval(os.Args[2:])
+	case "trace":
+		runTrace(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("litmus %s\n", version)
 	case "help", "--help", "-h":
@@ -52,6 +56,43 @@ func defaultAnalyzers() []analyzer.Analyzer {
 		mutation.New(),
 		difffuzz.New(),
 		llmreview.New(),
+	}
+}
+
+func runCheck(args []string) {
+	fs := flag.NewFlagSet("check", flag.ExitOnError)
+	repo := fs.String("repo", ".", "Path to git repository or target project directory")
+	base := fs.String("base", "main", "Base git ref to diff against")
+	head := fs.String("head", "HEAD", "Head git ref to review")
+	tracePath := fs.String("trace", "", "Override path for .litmus/trace.json")
+	jsonOut := fs.Bool("json", false, "Output ReviewReport as JSON")
+	_ = fs.Parse(args)
+
+	ctx := context.Background()
+	report, _, err := engine.Run(ctx, engine.Options{
+		RepoRoot:   *repo,
+		BaseRef:    *base,
+		HeadRef:    *head,
+		Analyzers:  defaultAnalyzers(),
+		WriteTrace: true,
+		TracePath:  *tracePath,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "litmus check error: %v\n", err)
+		os.Exit(1)
+	}
+
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+		return
+	}
+
+	pub := publisher.NewTerminalPublisher(os.Stdout)
+	if err := pub.Publish(ctx, report); err != nil {
+		fmt.Fprintf(os.Stderr, "publish error: %v\n", err)
+		os.Exit(1)
 	}
 }
 
@@ -101,40 +142,79 @@ func runReview(args []string) {
 	}
 }
 
-func runCheck(args []string) {
-	fs := flag.NewFlagSet("check", flag.ExitOnError)
-	repo := fs.String("repo", ".", "Path to git repository or target project directory")
-	base := fs.String("base", "main", "Base git ref to diff against")
-	head := fs.String("head", "HEAD", "Head git ref to review")
-	tracePath := fs.String("trace", "", "Override path for .litmus/trace.json")
-	jsonOut := fs.Bool("json", false, "Output ReviewReport as JSON")
+func runEval(args []string) {
+	fs := flag.NewFlagSet("eval", flag.ExitOnError)
+	suitePath := fs.String("suite", "evals/suite.json", "Path to evaluation suite manifest")
+	outJSON := fs.String("out-json", "", "Write reproducible JSON scorecard to file")
+	outMD := fs.String("out-md", "", "Write Markdown scorecard to file")
+	jsonOnly := fs.Bool("json", false, "Print JSON scorecard to stdout instead of Markdown")
 	_ = fs.Parse(args)
 
-	ctx := context.Background()
-	report, _, err := engine.Run(ctx, engine.Options{
-		RepoRoot:   *repo,
-		BaseRef:    *base,
-		HeadRef:    *head,
-		Analyzers:  defaultAnalyzers(),
-		WriteTrace: true,
-		TracePath:  *tracePath,
-	})
+	sc, err := eval.RunSuite(context.Background(), *suitePath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "litmus check error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "litmus eval error: %v\n", err)
 		os.Exit(1)
 	}
 
-	if *jsonOut {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(report)
-		return
+	jsonBytes, err := json.MarshalIndent(sc, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "litmus eval marshal error: %v\n", err)
+		os.Exit(1)
+	}
+	md := eval.RenderMarkdown(sc)
+
+	if *outJSON != "" {
+		if err := os.MkdirAll(filepath.Dir(*outJSON), 0o755); err == nil {
+			if err := os.WriteFile(*outJSON, append(jsonBytes, '\n'), 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "write json scorecard: %v\n", err)
+				os.Exit(1)
+			}
+		}
+	}
+	if *outMD != "" {
+		if err := os.MkdirAll(filepath.Dir(*outMD), 0o755); err == nil {
+			if err := os.WriteFile(*outMD, []byte(md), 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "write markdown scorecard: %v\n", err)
+				os.Exit(1)
+			}
+		}
 	}
 
-	pub := publisher.NewTerminalPublisher(os.Stdout)
-	if err := pub.Publish(ctx, report); err != nil {
-		fmt.Fprintf(os.Stderr, "publish error: %v\n", err)
+	if *jsonOnly {
+		os.Stdout.Write(append(jsonBytes, '\n'))
+	} else {
+		fmt.Print(md)
+	}
+	if sc.TrapsPassed != sc.TrapsTotal {
 		os.Exit(1)
+	}
+}
+
+func runTrace(args []string) {
+	fs := flag.NewFlagSet("trace", flag.ExitOnError)
+	path := fs.String("path", ".litmus/trace.json", "Path to Litmus flight-recorder trace.json")
+	_ = fs.Parse(args)
+
+	raw, err := os.ReadFile(*path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "litmus trace read error: %v\n", err)
+		os.Exit(1)
+	}
+	var rec trace.Recorder
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		fmt.Fprintf(os.Stderr, "litmus trace parse error: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Litmus Trace (%s) — %d events\n", rec.StartedAt.Format("2006-01-02T15:04:05Z"), len(rec.Events))
+	for _, ev := range rec.Events {
+		fmt.Printf("  [%-8s] %-12s %s", ev.Stage, ev.Component, ev.Message)
+		if ev.Duration > 0 {
+			fmt.Printf(" (%s)", ev.Duration)
+		}
+		if reason, ok := ev.Meta["reason"].(string); ok && reason != "" {
+			fmt.Printf(" — %s", reason)
+		}
+		fmt.Println()
 	}
 }
 
@@ -143,8 +223,9 @@ func printUsage() {
 
 Usage:
   litmus check  [--repo PATH] [--base REF] [--head REF] [--json]   Run local review on a branch diff
-  litmus review --pr NUMBER [--repo PATH] [--base REF]             Review a GitHub PR
-  litmus eval   [--suite PATH] [--out-json FILE] [--out-md FILE]   Run offline eval benchmark
+  litmus review --pr NUMBER [--repo PATH] [--base REF] [--dry-run] Review a GitHub PR
+  litmus eval   [--suite PATH] [--out-json FILE] [--out-md FILE]   Run offline eval benchmark suite
+  litmus trace  [--path FILE]                                      Inspect .litmus/trace.json
   litmus version                                                   Print version
 `)
 }
