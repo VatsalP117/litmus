@@ -8,8 +8,10 @@ import (
 	"os"
 
 	"github.com/vatsalpatel/litmus/internal/analyzer"
+	"github.com/vatsalpatel/litmus/internal/analyzer/difffuzz"
 	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
 	"github.com/vatsalpatel/litmus/internal/analyzer/llmreview"
+	"github.com/vatsalpatel/litmus/internal/analyzer/mutation"
 	"github.com/vatsalpatel/litmus/internal/analyzer/openpr"
 	"github.com/vatsalpatel/litmus/internal/engine"
 	"github.com/vatsalpatel/litmus/internal/git"
@@ -47,6 +49,8 @@ func defaultAnalyzers() []analyzer.Analyzer {
 	return []analyzer.Analyzer{
 		invariants.New(),
 		openpr.New(),
+		mutation.New(),
+		difffuzz.New(),
 		llmreview.New(),
 	}
 }
