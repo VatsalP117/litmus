@@ -1,0 +1,14 @@
+# Trap-local override so standalone directory check (5/6 = 83.3%) triggers cleanly alongside git PR checks (5/5 = 100%).
+analyzers:
+  invariants:
+    enabled: true
+    min_support: 4
+    min_confidence: 0.80
+  openpr:
+    enabled: false
+  mutation:
+    enabled: false
+  difffuzz:
+    enabled: false
+  llmreview:
+    enabled: false

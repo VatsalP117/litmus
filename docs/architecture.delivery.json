@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "3d2b541e-1a1e-49ea-843b-60f65bd4604c",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/vatsalpatel/Desktop/Projects/litmus/.archify/architecture-litmus-system/candidate.json",
+  "output": "/Users/vatsalpatel/Desktop/Projects/litmus/docs/architecture.html",
+  "specification": {
+    "sha256": "530c829a9998ee0714bb9ffdde989208e589b4da681c7686bf6789a52136abfb",
+    "bytes": 6764
+  },
+  "artifact": {
+    "sha256": "bc9236099a02079ef30da35035f92f2f006065e7e85a33244ffcbfa0444c283a",
+    "bytes": 768851
+  }
+}

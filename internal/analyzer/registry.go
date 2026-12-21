@@ -2,26 +2,38 @@ package analyzer
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/vatsalpatel/litmus/internal/config"
 	"github.com/vatsalpatel/litmus/internal/core"
+	"github.com/vatsalpatel/litmus/internal/git"
 	"github.com/vatsalpatel/litmus/internal/lang"
 	"github.com/vatsalpatel/litmus/internal/llm"
 	"github.com/vatsalpatel/litmus/internal/sandbox"
 	"github.com/vatsalpatel/litmus/internal/trace"
 )
 
+// StatsCollector safely aggregates analyzer execution counters across concurrent goroutines.
+type StatsCollector struct {
+	MutantsTested   atomic.Int64
+	MutantsSurvived atomic.Int64
+	OpenPRsChecked  atomic.Int64
+	FuzzInputsRun   atomic.Int64
+}
+
 // ReviewContext bundles the shared, general primitives every Analyzer plugin receives.
 type ReviewContext struct {
-	RepoRoot string
-	BaseRef  string
-	HeadRef  string
-	Diffs    []core.FileDiff
-	Config   config.Config
-	Lang     lang.LanguageAdapter
-	Sandbox  sandbox.Runner
-	LLM      llm.Provider
-	Trace    *trace.Recorder
+	RepoRoot  string
+	BaseRef   string
+	HeadRef   string
+	Diffs     []core.FileDiff
+	Config    config.Config
+	Lang      lang.LanguageAdapter
+	Sandbox   sandbox.Runner
+	Worktrees *git.WorktreePool
+	LLM       llm.Provider
+	Trace     *trace.Recorder
+	Stats     *StatsCollector
 }
 
 // Analyzer is Axis 2 of Litmus's orthogonal plugin architecture.

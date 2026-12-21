@@ -2,18 +2,19 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
-	"time"
 
-	"github.com/vatsalpatel/litmus/internal/config"
-	"github.com/vatsalpatel/litmus/internal/core"
+	"github.com/vatsalpatel/litmus/internal/analyzer"
+	"github.com/vatsalpatel/litmus/internal/analyzer/invariants"
+	"github.com/vatsalpatel/litmus/internal/analyzer/llmreview"
+	"github.com/vatsalpatel/litmus/internal/engine"
 	"github.com/vatsalpatel/litmus/internal/publisher"
-	"github.com/vatsalpatel/litmus/internal/trace"
 )
 
-const version = "0.1.0-dev"
+const version = "0.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -25,10 +26,10 @@ func main() {
 	case "check":
 		runCheck(os.Args[2:])
 	case "review":
-		fmt.Fprintln(os.Stderr, "litmus review (GitHub PR mode): planned for Phase 2 — see SPEC.md")
+		fmt.Fprintln(os.Stderr, "litmus review (GitHub PR mode): wiring in Phase 2")
 		os.Exit(2)
 	case "eval":
-		fmt.Fprintln(os.Stderr, "litmus eval (offline benchmark suite): planned for Phase 4 — see SPEC.md")
+		fmt.Fprintln(os.Stderr, "litmus eval (offline benchmark suite): wiring in Phase 4")
 		os.Exit(2)
 	case "version", "--version", "-v":
 		fmt.Printf("litmus %s\n", version)
@@ -41,47 +42,57 @@ func main() {
 	}
 }
 
+func defaultAnalyzers() []analyzer.Analyzer {
+	return []analyzer.Analyzer{
+		invariants.New(),
+		llmreview.New(),
+	}
+}
+
 func runCheck(args []string) {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
-	repo := fs.String("repo", ".", "Path to git repository")
+	repo := fs.String("repo", ".", "Path to git repository or target project directory")
 	base := fs.String("base", "main", "Base git ref to diff against")
 	head := fs.String("head", "HEAD", "Head git ref to review")
+	tracePath := fs.String("trace", "", "Override path for .litmus/trace.json")
+	jsonOut := fs.Bool("json", false, "Output ReviewReport as JSON")
 	_ = fs.Parse(args)
 
-	cfg := config.Default()
-	rec := trace.NewRecorder()
-	start := time.Now()
-	rec.Record("setup", "cli", "initialized local check", 0, map[string]any{
-		"repo": *repo,
-		"base": *base,
-		"head": *head,
+	ctx := context.Background()
+	report, _, err := engine.Run(ctx, engine.Options{
+		RepoRoot:   *repo,
+		BaseRef:    *base,
+		HeadRef:    *head,
+		Analyzers:  defaultAnalyzers(),
+		WriteTrace: true,
+		TracePath:  *tracePath,
 	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "litmus check error: %v\n", err)
+		os.Exit(1)
+	}
 
-	// Phase 1 starter scaffold: wire diff parser, plugins/lang-ts, invariants, and Skeptic here.
-	report := &core.ReviewReport{
-		RepoRoot: *repo,
-		BaseRef:  *base,
-		HeadRef:  *head,
-		Stats: core.ReviewStats{
-			Duration: time.Since(start),
-		},
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+		return
 	}
 
 	pub := publisher.NewTerminalPublisher(os.Stdout)
-	if err := pub.Publish(context.Background(), report); err != nil {
+	if err := pub.Publish(ctx, report); err != nil {
 		fmt.Fprintf(os.Stderr, "publish error: %v\n", err)
 		os.Exit(1)
 	}
-	_ = cfg
 }
 
 func printUsage() {
 	fmt.Print(`Litmus — Evidence-first, proof-carrying AI PR review harness
 
 Usage:
-  litmus check  [--repo PATH] [--base REF] [--head REF]   Run local review on a branch diff
-  litmus review --pr NUMBER                               Review a GitHub PR (Phase 2)
-  litmus eval   [--suite PATH]                            Run offline eval benchmark (Phase 4)
-  litmus version                                          Print version
+  litmus check  [--repo PATH] [--base REF] [--head REF] [--json]   Run local review on a branch diff
+  litmus review --pr NUMBER [--repo PATH] [--base REF]             Review a GitHub PR
+  litmus eval   [--suite PATH] [--out-json FILE] [--out-md FILE]   Run offline eval benchmark
+  litmus version                                                   Print version
 `)
 }
