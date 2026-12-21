@@ -1,0 +1,62 @@
+name: Litmus Evidence-First PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_call:
+    inputs:
+      base_ref:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  litmus-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for worktree/openpr checks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build Litmus Go core (CGO_ENABLED=0) & lang-ts plugin
+        run: |
+          cd plugins/lang-ts && npm ci && npm run build && cd ../..
+          CGO_ENABLED=0 go build -o ./bin/litmus ./cmd/litmus
+
+      - name: Run Litmus PR Review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          BASE_REF="${{ inputs.base_ref || github.event.pull_request.base.sha }}"
+          ./bin/litmus review \
+            --repo . \
+            --pr "${{ github.event.pull_request.number }}" \
+            --owner "${{ github.repository_owner }}" \
+            --repo-name "${{ github.event.repository.name }}" \
+            --base "${BASE_REF}" \
+            --head "${{ github.event.pull_request.head.sha }}"
+
+      - name: Upload Litmus flight-recorder trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: litmus-trace
+          path: .litmus/trace.json
+          if-no-files-found: ignore
