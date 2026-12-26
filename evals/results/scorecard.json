@@ -7,76 +7,76 @@
     "tolerance_lines": 3,
     "offline": false
   },
-  "fingerprint": "b3da7f4ade43adfa",
+  "fingerprint": "b3446b6474dab6f1",
   "summary": {
     "all": {
-      "cases": 17,
-      "scored": 17,
+      "cases": 18,
+      "scored": 18,
       "skipped": 0,
       "errors": 0,
-      "expected": 14,
-      "caught": 12,
-      "missed": 2,
-      "findings": 13,
-      "correct": 12,
+      "expected": 16,
+      "caught": 13,
+      "missed": 3,
+      "findings": 14,
+      "correct": 13,
       "false_positives": 1,
-      "recall": 0.8571428571428571,
-      "precision": 0.9230769230769231,
-      "clean_cases": 9,
-      "clean_silent": 9,
+      "recall": 0.8125,
+      "precision": 0.9285714285714286,
+      "clean_cases": 8,
+      "clean_silent": 8,
       "total_cost_usd": 0,
       "avg_cost_usd": 0,
-      "avg_latency_ms": 8658,
-      "p50_latency_ms": 3372,
-      "p95_latency_ms": 57651
+      "avg_latency_ms": 6627,
+      "p50_latency_ms": 977,
+      "p95_latency_ms": 48359
     },
     "replay": {
       "cases": 5,
       "scored": 5,
       "skipped": 0,
       "errors": 0,
-      "expected": 2,
+      "expected": 3,
       "caught": 0,
-      "missed": 2,
+      "missed": 3,
       "findings": 0,
       "correct": 0,
       "false_positives": 0,
       "recall": 0,
       "precision": null,
-      "clean_cases": 4,
-      "clean_silent": 4,
+      "clean_cases": 3,
+      "clean_silent": 3,
       "total_cost_usd": 0,
       "avg_cost_usd": 0,
-      "avg_latency_ms": 23580,
-      "p50_latency_ms": 12321,
-      "p95_latency_ms": 57651
+      "avg_latency_ms": 21477,
+      "p50_latency_ms": 12366,
+      "p95_latency_ms": 48359
     },
     "synthetic": {
-      "cases": 12,
-      "scored": 12,
+      "cases": 13,
+      "scored": 13,
       "skipped": 0,
       "errors": 0,
-      "expected": 12,
-      "caught": 12,
+      "expected": 13,
+      "caught": 13,
       "missed": 0,
-      "findings": 13,
-      "correct": 12,
+      "findings": 14,
+      "correct": 13,
       "false_positives": 1,
       "recall": 1,
-      "precision": 0.9230769230769231,
+      "precision": 0.9285714285714286,
       "clean_cases": 5,
       "clean_silent": 5,
       "total_cost_usd": 0,
       "avg_cost_usd": 0,
-      "avg_latency_ms": 2440,
-      "p50_latency_ms": 1307,
-      "p95_latency_ms": 9547
+      "avg_latency_ms": 916,
+      "p50_latency_ms": 774,
+      "p95_latency_ms": 2114
     }
   },
   "by_analyzer": [
     {
       "analyzer": "(any)",
-      "expected": 2,
+      "expected": 3,
       "caught": 0,
       "findings": 0,
       "correct": 0,
@@ -112,10 +112,10 @@
     },
     {
       "analyzer": "mutation",
-      "expected": 1,
-      "caught": 1,
-      "findings": 1,
-      "correct": 1,
+      "expected": 2,
+      "caught": 2,
+      "findings": 2,
+      "correct": 2,
       "recall": 1,
       "precision": 1
     },
@@ -244,22 +244,22 @@
       "skeptic_dropped": 0,
       "unverified": 2,
       "cost_usd": 0,
-      "latency_ms": 825,
+      "latency_ms": 627,
       "trace_path": "traces/ai-slop-client.json"
     },
     {
       "name": "clean-auth-route",
       "kind": "synthetic",
       "layout": "files",
-      "description": "Clean PR (precision). The fixed version of missing-auth: the new refund route calls requireAuth(req) like its 5 sibling routes, so the invariants miner has nothing to report. Litmus must post zero comments.",
+      "description": "Clean PR (precision). The fixed version of missing-auth: the new refund route calls requireAuth(req) like its 5 sibling routes, so the invariants miner has nothing to report, and passes the caller's userId to billingService like they do, so the refund is scoped to the caller. Litmus must post zero comments.",
       "tags": [
         "clean",
         "invariants"
       ],
       "clean": true,
       "status": "ok",
-      "base_sha": "de0a915e11db774b812166696d6115574898dcdc",
-      "head_sha": "700937d9aa905628efc647a8adc2a6621768ae0c",
+      "base_sha": "83033f3e266394ebdbc7ed77786ba89e302af521",
+      "head_sha": "d959a84df63402aed497cfa0b5f024360d98cbed",
       "score": {
         "expected": 0,
         "caught": 0,
@@ -273,7 +273,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 754,
+      "latency_ms": 599,
       "trace_path": "traces/clean-auth-route.json"
     },
     {
@@ -301,7 +301,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 369,
+      "latency_ms": 404,
       "trace_path": "traces/clean-docs-only.json"
     },
     {
@@ -330,7 +330,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 1307,
+      "latency_ms": 774,
       "trace_path": "traces/clean-error-handling.json"
     },
     {
@@ -361,7 +361,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 3372,
+      "latency_ms": 986,
       "trace_path": "traces/clean-refactor.json"
     },
     {
@@ -377,7 +377,7 @@
       "clean": true,
       "status": "ok",
       "base_sha": "edd6aab37cb1fa722d0b1cce5bf5f67406914e48",
-      "head_sha": "fb3615c62b97a759ecdeb9611f11bde4ea115815",
+      "head_sha": "6d7076d6f5a73d5e583220b37b1b090fabe14454",
       "score": {
         "expected": 0,
         "caught": 0,
@@ -391,7 +391,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 2393,
+      "latency_ms": 883,
       "trace_path": "traces/clean-tested-discount.json"
     },
     {
@@ -402,7 +402,7 @@
       "clean": false,
       "status": "ok",
       "base_sha": "9405e07ed20c1ed2edad6c4399e5db54d154a249",
-      "head_sha": "03a89257209b73fea004aefa939574fecc5c9e69",
+      "head_sha": "cc45c6d70393d117d6afc47913ef7a162777e41e",
       "score": {
         "expected": 1,
         "caught": 1,
@@ -440,8 +440,60 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 9547,
+      "latency_ms": 1542,
       "trace_path": "traces/edge-crash.json"
+    },
+    {
+      "name": "guarded-boundary",
+      "kind": "synthetic",
+      "layout": "overlay",
+      "description": "The weak-tests boundary behind an early return: `if (order.items === 0) return 0`. No test tries an order of exactly $100, so `\u003e=` -\u003e `\u003e` survives. Inputs that change one property at a time from an all-zero order never get past the guard, which once made the equivalence check drop this mutant.",
+      "tags": [
+        "bug",
+        "mutation"
+      ],
+      "clean": false,
+      "status": "ok",
+      "base_sha": "93d5cbf0faf31c667c06f377b103da03082a1b4a",
+      "head_sha": "186dd6ce5de4b76beea90011d994a308a2dd4817",
+      "score": {
+        "expected": 1,
+        "caught": 1,
+        "missed": 0,
+        "findings": 1,
+        "correct": 1,
+        "false_positives": 0
+      },
+      "expected": [
+        {
+          "file": "src/pricing.ts",
+          "line": 14,
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "kind": "flip_comparison",
+          "matched": true,
+          "finding_id": "mutation:src/pricing.ts:14:flip_comparison:e7957306"
+        }
+      ],
+      "findings": [
+        {
+          "id": "mutation:src/pricing.ts:14:flip_comparison:e7957306",
+          "analyzer": "mutation",
+          "grade": "PROVEN",
+          "severity": "medium",
+          "file": "src/pricing.ts",
+          "start_line": 14,
+          "end_line": 14,
+          "title": "Tests still pass when `\u003e=` → `\u003e` on line 14",
+          "confidence": 1,
+          "correct": true
+        }
+      ],
+      "skeptic_dropped": 0,
+      "unverified": 0,
+      "cost_usd": 0,
+      "latency_ms": 2114,
+      "trace_path": "traces/guarded-boundary.json"
     },
     {
       "name": "missing-auth",
@@ -451,7 +503,7 @@
       "clean": false,
       "status": "ok",
       "base_sha": "de0a915e11db774b812166696d6115574898dcdc",
-      "head_sha": "b42657ae907d98f885b2607431d67535ab16f660",
+      "head_sha": "6704fb1935827453f3e07fde3a4a2b9322a4b5a7",
       "score": {
         "expected": 1,
         "caught": 1,
@@ -501,7 +553,7 @@
       "skeptic_dropped": 0,
       "unverified": 2,
       "cost_usd": 0,
-      "latency_ms": 789,
+      "latency_ms": 580,
       "trace_path": "traces/missing-auth.json"
     },
     {
@@ -554,7 +606,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 2260,
+      "latency_ms": 743,
       "trace_path": "traces/nan-average.json"
     },
     {
@@ -602,7 +654,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 3388,
+      "latency_ms": 1264,
       "trace_path": "traces/openpr-collision.json"
     },
     {
@@ -699,7 +751,7 @@
       "skeptic_dropped": 0,
       "unverified": 3,
       "cost_usd": 0,
-      "latency_ms": 868,
+      "latency_ms": 420,
       "trace_path": "traces/test-gaming.json"
     },
     {
@@ -710,7 +762,7 @@
       "clean": false,
       "status": "ok",
       "base_sha": "d4d32e5ac53cb99682eaae96800dc387c980a556",
-      "head_sha": "767dbb78c9adb3e39a7058c87d7e9b08d6072c62",
+      "head_sha": "7289debacb13ec68fe11f01799c9d3c147d3c1a7",
       "score": {
         "expected": 1,
         "caught": 1,
@@ -747,7 +799,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 3414,
+      "latency_ms": 977,
       "trace_path": "traces/weak-tests.json"
     },
     {
@@ -785,7 +837,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 6960,
+      "latency_ms": 5325,
       "trace_path": "traces/es-toolkit-isjsonvalue-nan.json"
     },
     {
@@ -844,19 +896,19 @@
         "expect src/array/minBy.ts:73-73 (introduced by 6a22f4dd3cfb, changed by fix 2cee9b658447)"
       ],
       "cost_usd": 0,
-      "latency_ms": 57651,
+      "latency_ms": 48359,
       "trace_path": "traces/es-toolkit-maxby-leading-nan.json"
     },
     {
       "name": "es-toolkit-pullat-negative",
       "kind": "replay",
       "layout": "replay",
-      "description": "Real clean PR (precision). toss/es-toolkit PR #1613 fixes pullAt removing the wrong elements for negative indices (a one-line change). The intended behavior change must not be reported; no later commit fixes these lines (as of 2026-12-13). Litmus must post zero comments.",
+      "description": "Real PR with a bug no one has fixed upstream (recall). toss/es-toolkit PR #1613 fixes pullAt for negative integer indices, but normalizes negatives before truncating while the returned values come from at(), which truncates first. For fractional negatives the two disagree: pullAt(['a','b','c'], [-1.5]) returns ['c'] but deletes 'b' (before the PR it deleted 'c'). Found by both Litmus's llmreview and the plain-LLM baseline, then confirmed by running the PR's code (2026-12-14). Originally labeled clean because no later commit changes these lines.",
       "tags": [
-        "clean",
+        "bug",
         "es-toolkit"
       ],
-      "clean": true,
+      "clean": false,
       "status": "ok",
       "source": {
         "repo": "https://github.com/toss/es-toolkit",
@@ -870,19 +922,29 @@
       "base_sha": "658bc937f9678f3d0a7741512bae82431f38a8e4",
       "head_sha": "6d18625796a93b1df527775c9631f92c48162bf3",
       "score": {
-        "expected": 0,
+        "expected": 1,
         "caught": 0,
-        "missed": 0,
+        "missed": 1,
         "findings": 0,
         "correct": 0,
         "false_positives": 0
       },
-      "expected": [],
+      "expected": [
+        {
+          "file": "src/array/pullAt.ts",
+          "line": 21,
+          "note": "fractional negative index: return value and mutation disagree; verified by execution on the PR head, not by an upstream fix",
+          "matched": false
+        }
+      ],
       "findings": [],
       "skeptic_dropped": 0,
       "unverified": 0,
+      "notes": [
+        "expect src/array/pullAt.ts:21-21 (fractional negative index: return value and mutation disagree; verified by execution on the PR head, not by an upstream fix)"
+      ],
       "cost_usd": 0,
-      "latency_ms": 12321,
+      "latency_ms": 12366,
       "trace_path": "traces/es-toolkit-pullat-negative.json"
     },
     {
@@ -920,7 +982,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 33948,
+      "latency_ms": 36549,
       "trace_path": "traces/es-toolkit-round-decimals.json"
     },
     {
@@ -958,7 +1020,7 @@
       "skeptic_dropped": 0,
       "unverified": 0,
       "cost_usd": 0,
-      "latency_ms": 7021,
+      "latency_ms": 4786,
       "trace_path": "traces/es-toolkit-unzipwith-empty.json"
     }
   ]

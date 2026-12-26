@@ -269,6 +269,6 @@ Used by `plugins/lang-ts` and any future external language or analyzer plugin:
 
 *(Amended in Phase 5)* Phase 5 as delivered:
 - **Oracles.** `TestPhase5OracleAISlop` (the `test-gaming`, `ai-slop-client` and `clean-error-handling` traps: exact IDs, grades, lines and applicable suggestions; silence on the clean trap). `TestPhase5OracleFix` (an `@litmus fix` reply under the PROVEN `timout` finding against a fake GitHub API: the fix is verified by all three gates, pushed as a fast-forward of the PR branch to a bare remote, and answered in the thread without leaking the token). `internal/fixer` tests include an LLM draft rejected by the tests gate, then a corrected draft accepted by the mutation re-check.
-- **Eval.** The suite has 17 cases: 12 synthetic and 5 replays. The committed scorecard (`evals/results/`) is the baseline the README's benchmark report quotes.
+- **Eval.** The suite has 18 cases: 13 synthetic and 5 replays. The committed scorecard (`evals/results/`) is the baseline the README's benchmark report quotes.
 - **Committed dependencies.** A case may ship committed dependencies under `_node_modules/`, copied as `node_modules/`. A real `node_modules/` (a local install) is never copied.
 - **Review options.** `review.Options.OnlyAnalyzers` restricts a run to the named enabled analyzers, and `review.Result.Raw` exposes findings before the Skeptic, dedupe and cap.

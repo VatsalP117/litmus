@@ -94,26 +94,26 @@ go run ./cmd/litmus eval --kind synthetic --strict  # CI gate: every trap caught
 The scorecard reports recall, precision, clean PRs left silent, average cost and latency, overall, per analyzer and per case, with every miss and false positive listed. With `--no-llm` every number except cost and latency is reproducible; a fingerprint in the scorecard makes that checkable. The latest baseline is in [`evals/results/`](./evals/results/scorecard.md), and [`evals/README.md`](./evals/README.md) explains how to add a case.
 
 ### Benchmark report
-The current baseline ([`evals/results/scorecard.md`](./evals/results/scorecard.md)), with the LLM off, so the Skeptic did not run and every number except latency is reproducible (fingerprint `b3da7f4ade43adfa`):
+The current baseline ([`evals/results/scorecard.md`](./evals/results/scorecard.md)), with the LLM off, so the Skeptic did not run and every number except latency is reproducible (fingerprint `b3446b6474dab6f1`):
 
 | Scope | Cases | Recall | Precision | Clean PRs silent | p95 latency |
 | :-- | --: | --: | --: | --: | --: |
-| Synthetic traps | 12 | 12 / 12 (100%) | 12 / 13 (92%) | 5 / 5 | 9.5s |
-| Real es-toolkit PRs | 5 | 0 / 2 (0%) | no findings | 4 / 4 | 57.7s |
+| Synthetic traps | 13 | 13 / 13 (100%) | 13 / 14 (93%) | 5 / 5 | 2.1s |
+| Real es-toolkit PRs | 5 | 0 / 3 (0%) | no findings | 3 / 3 | 48.4s |
 
 | Analyzer | Recall | Precision |
 | :-- | --: | --: |
 | `aislop` | 7 / 7 | 7 / 7 |
 | `difffuzz` | 2 / 2 | 2 / 2 |
-| `mutation` | 1 / 1 | 1 / 1 |
+| `mutation` | 2 / 2 | 2 / 2 |
 | `openpr` | 1 / 1 | 1 / 1 |
 | `invariants` | 1 / 1 | 1 / 2 |
 
 What these numbers say, and what they don't:
 - **The one false positive** is the `/health` route in `missing-auth`: an intentional exception to the auth convention, which the Skeptic drops when an LLM key is set. It is counted here because the Skeptic was off.
-- **Real PRs: silent on all four clean ones.** In Phase 4 two equivalent mutants in es-toolkit's `round()` were reported; the mutant equivalence check now drops them.
-- **The real regression is still missed.** es-toolkit #1176 made `maxBy`/`minBy` skip a leading `NaN` differently. That is a change in returned value, which `difffuzz` deliberately doesn't report (most value changes are the point of a PR), and the function takes a callback the fuzzer can't synthesize.
-- **The suite is small.** 17 cases measure regressions in Litmus itself, not real-world precision; the synthetic traps were written alongside the analyzers. Treat the replay rows as the honest signal, and add cases (see [`evals/README.md`](./evals/README.md)).
+- **Real PRs: silent on all three clean ones.** In Phase 4 two equivalent mutants in es-toolkit's `round()` were reported; the mutant equivalence check now drops them.
+- **The real bugs are still missed.** es-toolkit #1613 made `pullAt` delete a different element than it returns for fractional negative indices. es-toolkit #1176 made `maxBy`/`minBy` skip a leading `NaN` differently. That is a change in returned value, which `difffuzz` deliberately doesn't report (most value changes are the point of a PR), and the function takes a callback the fuzzer can't synthesize.
+- **The suite is small.** 18 cases measure regressions in Litmus itself, not real-world precision; the synthetic traps were written alongside the analyzers. Treat the replay rows as the honest signal, and add cases (see [`evals/README.md`](./evals/README.md)).
 
 Reproduce with `go run ./cmd/litmus eval --no-llm` (the replays need network access once, to clone es-toolkit and install `vitest`).
 
