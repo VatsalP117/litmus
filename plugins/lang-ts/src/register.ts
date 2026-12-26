@@ -3,6 +3,8 @@
  * target-repo processes (tests, mutants, fuzz harnesses) so TypeScript with
  * extensionless relative imports runs without a build step.
  */
-import { register } from "node:module";
+import * as module from "node:module";
 
-register("./loader.js", import.meta.url);
+(module as { enableCompileCache?: () => unknown }).enableCompileCache?.();
+
+module.register("./loader.js", import.meta.url);

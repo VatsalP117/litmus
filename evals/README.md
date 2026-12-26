@@ -7,6 +7,7 @@ go run ./cmd/litmus eval --no-llm                          # all cases
 go run ./cmd/litmus eval --kind synthetic --strict         # traps only; exit 1 on a miss or a noisy clean PR
 go run ./cmd/litmus eval --cases weak-tests,clean-refactor # selected cases
 go run ./cmd/litmus eval --offline                         # skip replays that are not cached yet
+go run ./cmd/litmus eval --parallel 1                      # one case at a time (default: up to 4 at once)
 ```
 
 Build the TypeScript adapter first (`cd plugins/lang-ts && npm install && npm run build`). Replay cases need `git` and `npm`, plus network access the first time. Clones and tools are cached under `--cache`, which defaults to `<user cache dir>/litmus/eval`.
@@ -19,7 +20,7 @@ Build the TypeScript adapter first (`cd plugins/lang-ts && npm install && npm ru
 - **Clean cases** expect nothing, so every comment on them is a false positive. "Clean PRs silent" counts the clean cases that got no comment at all.
 - A finding in a file listed under `dropped_by_skeptic` is a false positive, because the Skeptic should have dropped it. With `--no-llm` the Skeptic doesn't run, so missing-auth's `/health` route always shows up here.
 - **Statuses.** A case whose setup or review fails is `error`, and its expectations count as missed. A replay whose source can't be fetched is `skipped` and left out of the metrics.
-- **Cost and latency** are measured per case: latency is the review's wall time, not materialization. Every other field is deterministic with the LLM off, and the scorecard's `fingerprint` hashes all of it, so two runs of the same suite can be compared at a glance.
+- **Cost and latency** are measured per case: latency is the review's wall time, not materialization. Cases run concurrently (`--parallel`), so latency includes contention; use `--parallel 1` to compare latencies across runs. Every other field is deterministic with the LLM off, and the scorecard's `fingerprint` hashes all of it, so two runs of the same suite can be compared at a glance.
 
 ## Cases
 

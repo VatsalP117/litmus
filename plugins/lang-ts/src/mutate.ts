@@ -3,7 +3,7 @@
  * on changed lines only, guards and conditionals first.
  */
 import * as fs from "node:fs";
-import ts from "typescript";
+import ts = require("typescript"); // require(): see compile-cache.ts
 import { resolveInRepo } from "./handlers.js";
 import { isTestFile } from "./runtime.js";
 

@@ -6,6 +6,7 @@
  *   stdout -> {"id":"1","ok":true,"result":{...}} | {"id":"1","ok":false,"error":"..."}
  *   stderr -> debug logs only (never protocol frames)
  */
+import "./compile-cache.js";
 import * as readline from "node:readline";
 import { fuzzHarness, fuzzSeeds, type FuzzParams } from "./fuzz.js";
 import { CAPABILITIES, detect, symbols, typecheck, type SymbolsParams } from "./handlers.js";

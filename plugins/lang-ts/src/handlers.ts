@@ -4,7 +4,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import ts from "typescript";
+import ts = require("typescript"); // require(): see compile-cache.ts
 
 export const CAPABILITIES = ["detect", "symbols", "typecheck", "test", "mutate", "exec_snippet", "fuzz", "slop"] as const;
 
@@ -320,7 +320,7 @@ export function typecheck(params: { worktree?: string }): CheckResult {
   if (parsed) {
     // tsBuildInfoFile would conflict with incremental=false.
     delete parsed.options.tsBuildInfoFile;
-    const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options });
+    const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options, host: cachingHost(parsed.options) });
     diags = [...configErrors, ...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
   }
   const errors = ts
@@ -345,4 +345,37 @@ export function typecheck(params: { worktree?: string }): CheckResult {
     .map((d) => `${d.file ? `${d.file}(${d.line},${d.column}): ` : ""}error TS${d.code}: ${d.message}`)
     .join("\n");
   return { passed: out.length === 0, output, diagnostics: out };
+}
+
+const LIB_DIR = path.dirname(ts.getDefaultLibFilePath({}));
+const libSourceFiles = new Map<string, ts.SourceFile>();
+
+/**
+ * A compiler host that reuses parsed SourceFiles of TypeScript's own bundled
+ * lib.*.d.ts files across programs in this process (typecheck runs once per
+ * open PR, and slop_scan once per review): parsing them dominates a small
+ * program. Only files under the compiler's lib directory are shared: they are
+ * immutable, and a SourceFile's parse depends only on its text and the parse
+ * settings in the key, as with the language service's DocumentRegistry.
+ */
+export function cachingHost(options: ts.CompilerOptions, setParentNodes?: boolean): ts.CompilerHost {
+  const host = ts.createCompilerHost(options, setParentNodes);
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, langOrOptions, onError, shouldCreate) => {
+    if (shouldCreate || path.dirname(path.resolve(fileName)) !== LIB_DIR) {
+      return getSourceFile(fileName, langOrOptions, onError, shouldCreate);
+    }
+    const o = typeof langOrOptions === "object" ? langOrOptions : { languageVersion: langOrOptions };
+    const key = [
+      path.resolve(fileName), o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode,
+      options.moduleDetection, options.jsx, !!setParentNodes,
+    ].join("|");
+    let sf = libSourceFiles.get(key);
+    if (!sf) {
+      sf = getSourceFile(fileName, langOrOptions, onError, shouldCreate);
+      if (sf) libSourceFiles.set(key, sf);
+    }
+    return sf;
+  };
+  return host;
 }
