@@ -118,3 +118,6 @@ What these numbers say, and what they don't:
 Reproduce with `go run ./cmd/litmus eval --no-llm` (the replays need network access once, to clone es-toolkit and install `vitest`).
 
 See [SPEC.md](./SPEC.md) for full architecture and roadmap, and [CLAUDE.md](./CLAUDE.md) for agentic development rules.
+
+## License
+[MIT](./LICENSE)

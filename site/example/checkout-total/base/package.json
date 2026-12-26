@@ -1,0 +1,6 @@
+{
+  "name": "checkout-total-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

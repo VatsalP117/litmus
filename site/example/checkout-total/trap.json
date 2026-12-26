@@ -1,0 +1,12 @@
+{
+  "name": "checkout-total",
+  "description": "The example on the Litmus site: a new checkout function whose tests never try an order of exactly $100.",
+  "base": "base",
+  "pr": "pr",
+  "open_prs": [],
+  "expect": {
+    "kept": [
+      { "file": "src/pricing.ts", "line": 14, "analyzer": "mutation", "grade": "PROVEN", "kind": "flip_comparison" }
+    ]
+  }
+}
