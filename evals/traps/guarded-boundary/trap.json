@@ -1,0 +1,22 @@
+{
+  "name": "guarded-boundary",
+  "description": "The weak-tests boundary behind an early return: `if (order.items === 0) return 0`. No test tries an order of exactly $100, so `>=` -> `>` survives. Inputs that change one property at a time from an all-zero order never get past the guard, which once made the equivalence check drop this mutant.",
+  "base": "base",
+  "pr": "pr",
+  "open_prs": [],
+  "expect": {
+    "kept": [
+      {
+        "file": "src/pricing.ts",
+        "line": 14,
+        "analyzer": "mutation",
+        "grade": "PROVEN",
+        "kind": "flip_comparison"
+      }
+    ]
+  },
+  "tags": [
+    "bug",
+    "mutation"
+  ]
+}

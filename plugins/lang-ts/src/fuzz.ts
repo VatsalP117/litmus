@@ -38,6 +38,8 @@ interface Ctx {
   depth: number;
   /** Number pool: 0, then constants mined from the function body, then NUMBERS. */
   numbers: Tagged[];
+  /** String pool: "", then literals mined from the function body, then STRINGS. */
+  strings: Tagged[];
 }
 
 /**
@@ -79,6 +81,17 @@ export function minedNumbers(body: ts.Node | undefined, cap = 12): number[] {
   return out.slice(0, cap * 3);
 }
 
+/** String literals in a function body (`coupon === "SAVE5"`): code behind them is unreachable otherwise. */
+export function minedStrings(body: ts.Node | undefined, cap = 12): string[] {
+  const out = new Set<string>();
+  const visit = (n: ts.Node) => {
+    if (ts.isStringLiteralLike(n) && n.text.length <= 256 && out.size < cap) out.add(n.text);
+    ts.forEachChild(n, visit);
+  };
+  if (body) visit(body);
+  return [...out];
+}
+
 /** Value pool for a type annotation (AST only; local aliases/interfaces are expanded). */
 function pool(t: ts.TypeNode | undefined, c: Ctx): Tagged[] {
   if (!t || c.depth > 3) return MIXED;
@@ -87,7 +100,7 @@ function pool(t: ts.TypeNode | undefined, c: Ctx): Tagged[] {
     case ts.SyntaxKind.NumberKeyword:
       return c.numbers;
     case ts.SyntaxKind.StringKeyword:
-      return STRINGS;
+      return c.strings;
     case ts.SyntaxKind.BooleanKeyword:
       return [true, false];
     case ts.SyntaxKind.BigIntKeyword:
@@ -156,6 +169,62 @@ function objects(members: ts.NodeArray<ts.TypeElement>, c: Ctx): Tagged[] {
   return out;
 }
 
+type Rand = () => number;
+type Sampler = (r: Rand) => Tagged;
+
+const pick = <V>(xs: V[], r: Rand): V => xs[Math.floor(r() * xs.length)]!;
+
+/**
+ * Random values for a type whose parts should vary together, or undefined when
+ * picking from its pool is enough. Pools change one property at a time, so a
+ * guard on one property (`if (o.items === 0) return 0`) can hide every change
+ * to the others; only joint variation gets past it.
+ */
+function sampler(t: ts.TypeNode | undefined, c: Ctx): Sampler | undefined {
+  if (!t || c.depth > 3) return undefined;
+  const deeper = { ...c, depth: c.depth + 1 };
+  const orPool = (n: ts.TypeNode | undefined): Sampler => {
+    const s = sampler(n, deeper);
+    if (s) return s;
+    const p = pool(n, deeper);
+    return (r) => pick(p.length ? p : MIXED, r);
+  };
+  const object = (members: ts.NodeArray<ts.TypeElement>): Sampler => {
+    const props: { key: string; optional: boolean; value: Sampler }[] = [];
+    for (const m of members) {
+      if (ts.isPropertySignature(m) && m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))) {
+        props.push({ key: m.name.text, optional: !!m.questionToken, value: orPool(m.type) });
+      }
+    }
+    return (r) => {
+      const o: Record<string, Tagged> = {};
+      for (const p of props) if (!p.optional || r() < 0.5) o[p.key] = p.value(r);
+      return o;
+    };
+  };
+  const array = (elem: ts.TypeNode): Sampler | undefined => {
+    const s = sampler(elem, deeper);
+    return s && ((r) => Array.from({ length: 1 + Math.floor(r() * 3) }, () => s(r)));
+  };
+  if (ts.isParenthesizedTypeNode(t)) return sampler(t.type, c);
+  if (ts.isTypeOperatorNode(t)) return sampler(t.type, c); // readonly T[]
+  if (ts.isTypeLiteralNode(t)) return object(t.members);
+  if (ts.isArrayTypeNode(t)) return array(t.elementType);
+  if (ts.isUnionTypeNode(t)) {
+    if (!t.types.some((m) => sampler(m, c))) return undefined;
+    const each = t.types.map(orPool);
+    return (r) => pick(each, r)(r);
+  }
+  if (ts.isTypeReferenceNode(t)) {
+    const name = t.typeName.getText(c.sf);
+    const args = t.typeArguments;
+    if ((name === "Array" || name === "ReadonlyArray") && args?.length === 1) return array(args[0]!);
+    const alias = c.aliases.get(name);
+    if (alias) return ts.isInterfaceDeclaration(alias) ? object(alias.members) : sampler(alias, deeper);
+  }
+  return undefined;
+}
+
 function interleave(pools: Tagged[][]): Tagged[] {
   const out: Tagged[] = [];
   for (let i = 0; pools.some((p) => i < p.length); i++) for (const p of pools) if (i < p.length) out.push(p[i]);
@@ -218,7 +287,8 @@ export function fuzzSeeds(params: FuzzParams): { params: Param[]; inputs: Tagged
     if (ts.isTypeAliasDeclaration(s)) aliases.set(s.name.text, s.type);
     if (ts.isInterfaceDeclaration(s)) aliases.set(s.name.text, s);
   }
-  const mined = minedNumbers((decl as ts.FunctionLikeDeclaration).body);
+  const body = (decl as ts.FunctionLikeDeclaration).body;
+  const mined = minedNumbers(body);
   const numbers: Tagged[] = [];
   const keys = new Set<string>();
   for (const v of [0, ...mined, ...NUMBERS]) {
@@ -228,15 +298,20 @@ export function fuzzSeeds(params: FuzzParams): { params: Param[]; inputs: Tagged
       numbers.push(v);
     }
   }
-  const ctx: Ctx = { sf, aliases, depth: 0, numbers };
+  const strings: Tagged[] = [...new Set(["", ...minedStrings(body), ...(STRINGS as string[])])];
+  const ctx: Ctx = { sf, aliases, depth: 0, numbers, strings };
   const ps: Param[] = [];
   const pools: Tagged[][] = [];
+  const samplers: Sampler[] = [];
   for (const p of decl.parameters) {
     const optional = !!p.questionToken || !!p.initializer;
     ps.push({ name: p.name.getText(sf), type: p.type ? p.type.getText(sf) : "any", optional });
     let pl = p.dotDotDotToken ? [] : pool(p.type, ctx);
     if (optional) pl = [...pl, T("undefined")];
-    pools.push(pl.length ? pl : MIXED);
+    const values = pl.length ? pl : MIXED;
+    pools.push(values);
+    const joint = p.dotDotDotToken ? undefined : sampler(p.type, ctx);
+    samplers.push((r) => (joint && !(optional && r() < 0.1) ? joint(r) : pick(values, r)));
   }
   const count = Math.max(1, params.count ?? 30);
   const seen = new Set<string>();
@@ -258,10 +333,10 @@ export function fuzzSeeds(params: FuzzParams): { params: Param[]; inputs: Tagged
       if (k < p.length) push(base.map((b, j) => (j === i ? p[k] : b)));
     });
   }
-  // …then reproducible random combinations.
+  // …then reproducible random combinations, varying object properties together.
   const r = rng(0x5eed);
   for (let tries = 0; inputs.length < count && tries < count * 20 && pools.length > 0; tries++) {
-    push(pools.map((p) => p[Math.floor(r() * p.length)]));
+    push(samplers.map((s) => s(r)));
   }
   return { params: ps, inputs };
 }

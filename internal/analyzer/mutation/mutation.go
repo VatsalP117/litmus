@@ -153,7 +153,7 @@ func (a *Analyzer) Run(ctx context.Context, rc *analyzer.ReviewContext) ([]core.
 	// survivors gain a concrete input as extra evidence.
 	if cfg.EquivalenceCheck && len(survivors) > 0 {
 		kept := survivors[:0]
-		inputs := max(rc.Config.Analyzers.DiffFuzz.InputsPerFn, 30)
+		inputs := max(rc.Config.Analyzers.DiffFuzz.InputsPerFn, equivalenceInputs)
 		for _, r := range survivors {
 			start := time.Now()
 			eq := CheckEquivalence(ctx, rc, head, r.Mutant, inputs, timeout)

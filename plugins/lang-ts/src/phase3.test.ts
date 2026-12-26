@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
-import { fuzzHarness, fuzzSeeds, minedNumbers } from "./fuzz.js";
+import { fuzzHarness, fuzzSeeds, minedNumbers, minedStrings } from "./fuzz.js";
 import { mutateSource } from "./mutate.js";
 import { execPlan, findTestFiles, relatedTests, testPlan } from "./runtime.js";
 
@@ -105,6 +105,27 @@ export const g = (s: string) => s.length;
   }
   assert.ok(fuzzSeeds({ worktree: dir, file: "src/f.ts", function: "g", count: 5 }).inputs.every((i) => i.length === 1));
   assert.throws(() => fuzzSeeds({ worktree: dir, file: "src/f.ts", function: "nope" }), /not found/);
+});
+
+test("fuzzSeeds vary object properties together, past guards and string checks", () => {
+  const dir = project({
+    "src/o.ts": `interface Order { subtotal: number; items: number; coupon?: string }
+export function total(o: Order): number {
+  if (o.items === 0) return 0;
+  if (o.coupon === "SAVE5" && o.subtotal > 5) return o.subtotal - 5;
+  return o.subtotal >= 100 ? o.subtotal * 0.9 : o.subtotal;
+}
+export const sum = (os: readonly Order[]) => os.reduce((n, o) => n + (o.items === 0 ? 0 : o.subtotal), 0);
+`,
+  });
+  type Order = { subtotal: unknown; items: unknown; coupon?: unknown };
+  const seeds = (fn: string) => fuzzSeeds({ worktree: dir, file: "src/o.ts", function: fn, count: 300 }).inputs;
+  assert.deepEqual(seeds("total"), seeds("total"));
+  const orders = seeds("total").map((i) => i[0] as Order);
+  assert.ok(orders.some((o) => o.subtotal === 100 && o.items !== 0), "boundary behind the guard");
+  assert.ok(orders.some((o) => o.coupon === "SAVE5" && o.items !== 0 && Number(o.subtotal) > 5), "branch behind the string");
+  assert.ok(seeds("sum").some((i) => (i[0] as Order[]).some((o) => o.items !== 0 && o.subtotal !== 0)), "array elements");
+  assert.deepEqual(minedStrings(undefined), []);
 });
 
 test("fuzzHarness runs inputs and reports values, throws and displays", () => {

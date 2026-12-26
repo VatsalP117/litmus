@@ -29,6 +29,7 @@ Build the TypeScript adapter first (`cd plugins/lang-ts && npm install && npm ru
 | [`missing-auth`](./traps/missing-auth) | synthetic bug | invariants OBSERVED on the refund route; `/health` must be dropped by the Skeptic |
 | [`openpr-collision`](./traps/openpr-collision) | synthetic bug | openpr PROVEN: clean merge with another open PR breaks the build |
 | [`weak-tests`](./traps/weak-tests) | synthetic bug | mutation PROVEN: `>=` → `>` survives the PR's tests |
+| [`guarded-boundary`](./traps/guarded-boundary) | synthetic bug | mutation PROVEN: `>=` → `>` survives behind an `items === 0` early return, and must not be dropped as equivalent |
 | [`edge-crash`](./traps/edge-crash) | synthetic bug | difffuzz PROVEN: `sparkline([-2])` throws on head |
 | [`nan-average`](./traps/nan-average) | synthetic bug | difffuzz PROVEN: `average([])` returns NaN on head |
 | [`test-gaming`](./traps/test-gaming) | synthetic bug | aislop OBSERVED ×3: weakened assertions, a skipped test, a try/catch that swallows assertion failures |

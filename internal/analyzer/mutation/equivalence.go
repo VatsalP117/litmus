@@ -32,6 +32,11 @@ type Equivalence struct {
 // equivalent.
 const minInputs = 8
 
+// equivalenceInputs is how many inputs the check asks for. Calling a mutant
+// equivalent drops a finding, so it needs far more evidence than looking for
+// a crash does; the calls are pure and share one process, so they are cheap.
+const equivalenceInputs = 300
+
 // CheckEquivalence runs the mutant's enclosing function on HEAD and on the
 // mutant with the same type-directed inputs (seeded with the function's own
 // constants). Only pure exported functions are run: fuzzing code with side
@@ -101,6 +106,7 @@ func CheckEquivalence(ctx context.Context, rc *analyzer.ReviewContext, head stri
 		byI[o.I] = o
 	}
 	compared := 0
+	var example *Divergence // the shortest call reads best in a comment
 	for _, h := range before {
 		mu, ok := byI[h.I]
 		if !ok {
@@ -108,9 +114,13 @@ func CheckEquivalence(ctx context.Context, rc *analyzer.ReviewContext, head stri
 		}
 		compared++
 		if !sameOutcome(h, mu) {
-			return Equivalence{Checked: true, Inputs: compared, Divergence: &Divergence{
-				Function: fn.Name, Call: h.Display, Head: describe(h), Mutant: describe(mu)}}
+			if example == nil || len(h.Display) < len(example.Call) {
+				example = &Divergence{Function: fn.Name, Call: h.Display, Head: describe(h), Mutant: describe(mu)}
+			}
 		}
+	}
+	if example != nil {
+		return Equivalence{Checked: true, Inputs: compared, Divergence: example}
 	}
 	if compared < minInputs {
 		return Equivalence{Reason: fmt.Sprintf("only %d input(s) ran on both sides", compared), Inputs: compared}
@@ -123,9 +133,15 @@ func sameOutcome(a, b lang.FuzzOutcome) bool {
 		return false
 	}
 	if a.OK {
-		return bytes.Equal(bytes.TrimSpace(a.Value), bytes.TrimSpace(b.Value))
+		return bytes.Equal(plainZero(a.Value), plainZero(b.Value))
 	}
 	return a.Error != nil && b.Error != nil && a.Error.Name == b.Error.Name && a.Error.Message == b.Error.Message
+}
+
+// plainZero reads -0 as 0: `a > b ? a : b` and its `>=` mutant differ on
+// (-0, 0), which is no reason to ask for a test.
+func plainZero(v []byte) []byte {
+	return bytes.ReplaceAll(bytes.TrimSpace(v), []byte(`{"$litmus":"-0"}`), []byte("0"))
 }
 
 func describe(o lang.FuzzOutcome) string {
