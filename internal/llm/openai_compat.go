@@ -54,6 +54,14 @@ type oaiMessage struct {
 	Content    *string       `json:"content"`
 	ToolCalls  []oaiToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string        `json:"tool_call_id,omitempty"`
+	// ReasoningContent is a thinking model's reasoning. DeepSeek rejects a
+	// tool-calling conversation whose earlier reasoning is not sent back.
+	ReasoningContent string `json:"reasoning_content,omitempty"`
+}
+
+// oaiNative is what Message.Native holds for this provider.
+type oaiNative struct {
+	ReasoningContent string `json:"reasoning_content"`
 }
 
 type oaiTool struct {
@@ -114,6 +122,10 @@ func (o *OpenAICompat) buildRequest(req CompletionRequest) (*oaiRequest, error) 
 			out.Messages = append(out.Messages, oaiMessage{Role: "tool", Content: strPtr(content), ToolCallID: m.ToolCallID})
 		case "assistant":
 			om := oaiMessage{Role: "assistant"}
+			var native oaiNative
+			if len(m.Native) > 0 && json.Unmarshal(m.Native, &native) == nil {
+				om.ReasoningContent = native.ReasoningContent
+			}
 			if m.Content != "" || len(m.ToolCalls) == 0 {
 				om.Content = strPtr(m.Content)
 			}
@@ -168,6 +180,13 @@ func (o *OpenAICompat) Complete(ctx context.Context, req CompletionRequest) (*Co
 	}
 	if choice.Message.Content != nil {
 		out.Content = *choice.Message.Content
+	}
+	if r := choice.Message.ReasoningContent; r != "" {
+		native, err := json.Marshal(oaiNative{ReasoningContent: r})
+		if err != nil {
+			return nil, fmt.Errorf("llm: openai_compat: encode reasoning: %w", err)
+		}
+		out.Native = native
 	}
 	for _, tc := range choice.Message.ToolCalls {
 		var input map[string]any

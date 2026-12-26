@@ -27,6 +27,10 @@ var knownPrices = map[string]Price{
 	"claude-haiku-5-5":  {Input: 0.10, Output: 0.50},
 	"claude-haiku-4-5":  {Input: 1, Output: 5},
 
+	// DeepSeek's own API. Peak-hour prices, so the budget cap always holds;
+	// off-peak calls (evenings UTC and weekends) cost half.
+	"deepseek-flash": {Input: 0.30, Output: 1.20, CacheRead: 0.006},
+
 	// OpenCode Go list prices (openai_compat via opencode.ai/inference/go).
 	"deepseek-v4.1-flash": {Input: 0.15, Output: 0.60, CacheRead: 0.003},
 	"deepseek-v4-pro":     {Input: 0.66, Output: 1.98},

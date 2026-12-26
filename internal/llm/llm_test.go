@@ -430,6 +430,8 @@ func TestMeteredFailures(t *testing.T) {
 		{"success", &scripted{model: "claude-haiku-4-5"}, 0, ""},
 		{"usage limit", failing{errors.New("HTTP 429: usage limit")}, 2, "HTTP 429: usage limit"},
 		{"cancelled", failing{context.Canceled}, 0, ""},
+		{"cut off at max_tokens", &scripted{model: "claude-haiku-4-5", resps: []*CompletionResponse{{StopReason: "length"}}}, 1,
+			"llm: model output truncated at max_tokens: claude-haiku-4-5 stopped after 0 output tokens (max_tokens=4096) before finishing; raise llm.max_output_tokens"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

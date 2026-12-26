@@ -1,0 +1,10 @@
+# LLM evals on DeepSeek's own API. The same model runs Litmus and --baseline.
+#   DEEPSEEK_API_KEY=... go run ./cmd/litmus eval --kind replay --config evals/configs/deepseek-flash.yaml
+llm:
+  default_provider: openai_compat
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  fast_model: deepseek-flash
+  strong_model: deepseek-flash
+  max_cost_usd: 0.35
+  max_output_tokens: 64000 # thinking uses part of this; 32000 was too low for es-toolkit-round-decimals

@@ -66,7 +66,8 @@ func (m *Metered) SpentUSD() float64 {
 }
 
 // Failures returns how many provider calls failed (HTTP errors, rate or
-// usage limits, timeouts; not budget refusals or cancellation) and the first
+// usage limits, timeouts, answers cut off at max_tokens; not budget refusals or
+// cancellation) and the first
 // such error. A review with failures ran degraded: the LLM steps that failed
 // were skipped.
 func (m *Metered) Failures() (int, string) {
@@ -133,6 +134,11 @@ func (m *Metered) Complete(ctx context.Context, req CompletionRequest) (*Complet
 		cost = float64(estIn) * price.Input / 1e6
 	}
 
+	if err == nil && resp != nil && len(resp.ToolCalls) == 0 && truncated(resp.StopReason) {
+		err = fmt.Errorf("%w: %s stopped after %d output tokens (max_tokens=%d) before finishing; raise llm.max_output_tokens",
+			ErrOutputTruncated, model, resp.Usage.OutputTokens, req.MaxTokens)
+	}
+
 	m.mu.Lock()
 	m.spent += cost - reserve
 	m.actual += cost
@@ -143,11 +149,6 @@ func (m *Metered) Complete(ctx context.Context, req CompletionRequest) (*Complet
 		}
 	}
 	m.mu.Unlock()
-
-	if err == nil && resp != nil && len(resp.ToolCalls) == 0 && truncated(resp.StopReason) {
-		err = fmt.Errorf("%w: %s stopped after %d output tokens (max_tokens=%d) before finishing; raise llm.max_output_tokens",
-			ErrOutputTruncated, model, resp.Usage.OutputTokens, req.MaxTokens)
-	}
 	m.record("completion", req, model, resp, dur, err, map[string]any{"price_known": known, "reserve_usd": reserve})
 	return resp, err
 }
