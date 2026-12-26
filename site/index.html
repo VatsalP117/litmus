@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Litmus: code review that shows its proof</title>
-<meta name="description" content="Litmus runs your TypeScript pull request, tries to break it, and comments with the evidence.">
+<meta name="description" content="Litmus is an AI reviewer for GitHub pull requests. It reads the change, runs your code to check, and comments with the evidence.">
 <meta name="theme-color" content="#0a0a09">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0a09'/%3E%3Cpath d='M12 8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8h-8z' fill='%2399938c'/%3E%3Cpath d='M12 16h8v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z' fill='%239cc5a8'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,7 +21,6 @@ a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 h1,h2{font-weight:400;margin:0;text-wrap:balance}
 h1{font-size:clamp(38px,6.6vw,80px);line-height:1.03;letter-spacing:-.04em}
-h1 span{display:inline-block;text-wrap:balance}
 h2{font-size:clamp(30px,3.6vw,44px);line-height:1.1;letter-spacing:-.03em}
 p{margin:0;color:var(--mute);text-wrap:pretty}
 b{color:var(--ink);font-weight:500}
@@ -33,22 +32,15 @@ header a:hover,footer a:hover{color:var(--ink)}
 .logo{display:flex;align-items:center;gap:11px;margin-right:auto;color:var(--ink);font-weight:600;font-size:18px}
 .logo i{width:8px;height:24px;border-radius:2px;background:linear-gradient(#4a4640 50%,var(--sage) 50%)}
 
-.hero{padding-block:clamp(36px,5vw,64px) clamp(72px,9vw,120px)}
-.cells{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:clamp(32px,4vw,52px) 0 16px}
-.cells button{all:unset;box-sizing:border-box;cursor:pointer;aspect-ratio:2;border-radius:7px;background:var(--cell);color:var(--mute);
-  font:14px/1.3 var(--mono);padding:14px;display:flex;align-items:flex-end;transition:background .15s,color .15s}
-.cells button:hover,.cells button[aria-pressed=true]{background:#2b2925;color:var(--ink)}
-.cells button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.cells .live,.cells .live:hover,.cells .live[aria-pressed=true]{background:var(--sage);color:var(--bg);font-weight:500;font-size:clamp(16px,1.9vw,22px)}
-#cap{font-size:15px;min-height:3.2em}
-.pitch{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:26px 48px;margin-top:28px}
-.pitch p{font-size:20px;line-height:1.5;max-width:31em}
+.hero{padding-block:clamp(36px,5vw,72px) clamp(72px,9vw,120px);display:grid;grid-template-columns:1fr 1fr;gap:48px 64px;align-items:center}
+.hero h1{font-size:clamp(40px,5.4vw,68px)}
+.lead{font-size:20px;line-height:1.5;max-width:27em;margin:24px 0 30px}
 .btn{display:inline-block;background:var(--ink);color:var(--bg);font-weight:500;font-size:16px;line-height:1;padding:16px 20px;border-radius:8px}
 .btn:hover{background:#fff}
 
 section{border-top:1px solid var(--line);padding-block:clamp(64px,8vw,112px)}
-.proof{display:grid;grid-template-columns:5fr 7fr;gap:40px 72px;align-items:center}
-.proof h2+p,.head p{margin-top:18px;max-width:34em}
+.why{display:grid;grid-template-columns:5fr 7fr;gap:20px 72px}.why p{font-size:20px;line-height:1.55}
+.head{max-width:44em}.head p{margin-top:18px}
 .note{border:1px solid #34312c;border-radius:11px;background:#11110f;overflow:hidden}
 .file{padding:13px 20px;border-bottom:1px solid var(--line);font:13px/1.5 var(--mono);color:var(--mute)}
 .code{padding:16px 0;overflow-x:auto;font:14px/1.95 var(--mono);white-space:pre;color:var(--mute)}
@@ -56,36 +48,44 @@ section{border-top:1px solid var(--line);padding-block:clamp(64px,8vw,112px)}
 .code .hit{background:#9cc5a824;color:var(--ink)}
 .say{border-top:1px solid var(--line);padding:20px 20px 24px}
 .say p{color:#bdb7ae;font-size:16px}
+.runs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.runs div{padding:16px 20px 18px;font-size:14px;color:var(--mute)}
+.runs div+div{background:var(--sage);color:var(--bg)}
+.runs strong{display:block;font:400 26px/1.3 var(--mono);letter-spacing:-.03em;color:var(--ink)}
+.runs div+div strong{color:inherit}
 .tag{display:flex;align-items:center;gap:9px;color:var(--sage);font-weight:500;font-size:15px;margin-bottom:8px}
 .tag i{width:9px;height:9px;border-radius:50%;background:currentColor}
 
 dl{margin:44px 0 0}
 dl div{display:grid;grid-template-columns:5fr 7fr;gap:4px 72px;border-top:1px solid var(--line);padding-block:26px}
 dl div:last-child{padding-bottom:0}
-dt{font-size:24px;line-height:1.35;letter-spacing:-.02em}
+dt{font-size:24px;line-height:1.3;letter-spacing:-.02em;text-wrap:balance}
 dd{margin:0;color:var(--mute)}
+.eg{display:flex;gap:11px;margin-top:12px;color:var(--ink);font-size:16px}
+.eg i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--sage);margin-top:.52em}
+.papers a{color:var(--ink);text-decoration:underline;text-decoration-color:#4a4640;text-underline-offset:4px}
+.papers a:hover{text-decoration-color:var(--sage)}
+.fine{font-size:15px;margin-top:28px}
 
-ol{list-style:none;margin:44px 0 40px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px 48px}
+ol{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px 48px}
 li{border-top:1px solid #4a4640;padding-top:18px;color:var(--mute)}
 li b{display:block;font-size:20px;letter-spacing:-.015em;margin-bottom:4px}
-.acts{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;color:var(--mute)}
+ol+.acts{margin-top:40px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;color:var(--mute);font-size:16px}
 
 footer{border-top:1px solid var(--line);padding-block:28px 40px;font-size:15px;color:var(--mute)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
 footer span{margin-right:auto}
 
 @media(max-width:800px){
-  .proof{grid-template-columns:1fr}
+  .hero,.why{grid-template-columns:1fr}
   dl div{grid-template-columns:1fr}
-  .cells button{aspect-ratio:1.4;padding:11px;font-size:13px}
 }
 @media(max-width:600px){
   .wrap{padding-inline:18px}
   header .opt{display:none}
-  .cells{grid-template-columns:repeat(3,1fr);gap:6px}
-  .cells button{font-size:12px}
   ol{grid-template-columns:1fr}
-  .pitch p{font-size:18px}
+  .lead,.why p{font-size:18px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
@@ -93,67 +93,79 @@ footer span{margin-right:auto}
 <body>
 <header class="wrap">
   <a class="logo" href="#top"><i></i>Litmus</a>
-  <a class="opt" href="#review">The review</a>
+  <a class="opt" href="#checks">What it checks</a>
+  <a class="opt" href="#research">Research</a>
   <a class="opt" href="#setup">Setup</a>
   <a href="https://github.com/VatsalP117/litmus">GitHub</a>
 </header>
 
 <main id="top">
   <div class="wrap hero">
-    <h1><span>We broke your code 15&nbsp;ways.</span> <span>Your tests missed one.</span></h1>
-    <!-- Real results. See site/README.md for how to reproduce them. -->
-    <div class="cells" role="group" aria-label="15 changes Litmus made to the example pull request">
-      <button type="button" aria-pressed="false" data-line="14" data-change="negated total &gt;= 100" data-count="9" data-test="a mid-size order costs its subtotal">!(total &gt;= 100)</button>
-      <button type="button" aria-pressed="false" data-line="17" data-change="negated order.coupon === &quot;SAVE5&quot; &amp;&amp; total &gt; 5" data-count="10" data-test="a mid-size order costs its subtotal">!(coupon &amp;&amp; …)</button>
-      <button type="button" aria-pressed="false" data-line="20" data-change="negated !order.pickup &amp;&amp; total &lt; 50" data-count="10" data-test="a mid-size order costs its subtotal">!(!pickup &amp;&amp; …)</button>
-      <button type="button" aria-pressed="false" data-line="23" data-change="negated order.giftWrap" data-count="10" data-test="a mid-size order costs its subtotal">!giftWrap</button>
-      <button type="button" aria-pressed="false" data-line="24" data-change="negated order.member" data-count="10" data-test="a mid-size order costs its subtotal">!member</button>
-      <button type="button" aria-pressed="false" data-line="25" data-change="negated order.roundUp === true" data-count="1" data-test="customers can round up for charity">!(roundUp === true)</button>
-      <button type="button" class="live" aria-pressed="true">&gt;= → &gt;</button>
-      <button type="button" aria-pressed="false" data-line="17" data-change="=== became !==" data-count="9" data-test="a mid-size order costs its subtotal">=== → !==</button>
-      <button type="button" aria-pressed="false" data-line="17" data-change="&gt; became &gt;=" data-count="1" data-test="SAVE5 needs more than a five dollar order">&gt; → &gt;=</button>
-      <button type="button" aria-pressed="false" data-line="20" data-change="&lt; became &lt;=" data-count="1" data-test="shipping is free from $50">&lt; → &lt;=</button>
-      <button type="button" aria-pressed="false" data-line="25" data-change="=== became !==" data-count="1" data-test="customers can round up for charity">=== → !==</button>
-      <button type="button" aria-pressed="false" data-line="17" data-change="&amp;&amp; became ||" data-count="9" data-test="a mid-size order costs its subtotal">&amp;&amp; → ||</button>
-      <button type="button" aria-pressed="false" data-line="20" data-change="&amp;&amp; became ||" data-count="8" data-test="a mid-size order costs its subtotal">&amp;&amp; → ||</button>
-      <button type="button" aria-pressed="false" data-line="20" data-change="!pickup became pickup" data-count="3" data-test="SAVE5 needs more than a five dollar order">!pickup → pickup</button>
-      <button type="button" aria-pressed="false" data-line="25" data-change="true became false" data-count="1" data-test="customers can round up for charity">true → false</button>
+    <div>
+      <h1>Code review that shows its proof</h1>
+      <p class="lead">Litmus is an AI reviewer for GitHub pull requests. It reads your change, then runs your code to check, so you can see the problem for yourself.</p>
+      <div class="acts"><a class="btn" href="#setup">Install on GitHub</a><span>Open source, for TypeScript</span></div>
     </div>
-    <p id="cap" aria-live="polite"><b>Line 14: <code>&gt;=</code> became <code>&gt;</code>.</b> Every test still passed. Pick another square to see which test caught it.</p>
-    <div class="pitch">
-      <p>Litmus runs your TypeScript pull request, tries to break it, and comments with the evidence.</p>
-      <a class="btn" href="#setup">Install on GitHub</a>
+    <!-- A real finding: evals/traps/nan-average. -->
+    <div class="note" role="group" aria-label="Example Litmus comment">
+      <div class="file">Litmus commented on src/stats.ts</div>
+      <div class="code" tabindex="0" role="region" aria-label="Code from src/stats.ts"><span>2  function average(xs) {</span><span class="hit">3    return sum(xs) / xs.length;</span><span>4  }</span></div>
+      <div class="say">
+        <div class="tag"><i></i>Proven</div>
+        <p><b>This breaks when the list is empty.</b> The old version returned 0. After this cleanup, <code>average([])</code> is not a number.</p>
+      </div>
+      <div class="runs"><div>Before your change<strong>0</strong></div><div>After your change<strong>NaN</strong></div></div>
     </div>
   </div>
 
-  <section id="review">
-    <div class="wrap proof">
-      <div>
-        <h2>You get the line, and what it would cost you</h2>
-        <p>That one green square becomes a comment on your pull request. When Litmus can write a test that catches the problem, it runs the test first and then attaches it.</p>
-      </div>
-      <div class="note">
-        <div class="file">src/pricing.ts</div>
-        <div class="code" tabindex="0" role="region" aria-label="Code from src/pricing.ts"><span>13    let total = order.subtotal;</span><span class="hit">14    if (total &gt;= 100) {</span><span>15      total = total * 0.9;</span></div>
-        <div class="say">
-          <div class="tag"><i></i>Proven</div>
-          <p><b>No test covers an order of exactly $100.</b> Litmus changed <code>&gt;=</code> to <code>&gt;</code> and every test still passed. That customer would pay $100 instead of $90.</p>
-        </div>
-      </div>
+  <section>
+    <div class="wrap why">
+      <h2>An AI that only reads code has to guess</h2>
+      <p>It can sound just as sure when it is wrong, and you are left to work out which comments matter. Litmus uses AI too, but it also tests your change in a throwaway copy of your project. When it says something is proven, it has seen it happen.</p>
+    </div>
+  </section>
+
+  <section id="checks">
+    <div class="wrap">
+      <div class="head"><h2>What it checks on every pull request</h2></div>
+      <dl>
+        <div><dt>Did something that worked stop working?</dt><dd>Litmus runs the old and new versions of a function on the same tricky inputs and compares the answers.<span class="eg"><i></i><span>An empty list used to give 0. Now it gives NaN.</span></span></dd></div>
+        <div><dt>Does it follow the rest of your code?</dt><dd>It learns the habits already in your project, so there are no rules to write.<span class="eg"><i></i><span>Your other five billing routes check who is logged in. This one doesn’t.</span></span></dd></div>
+        <div><dt>Would your tests catch a mistake?</dt><dd>It makes small mistakes in your new code on purpose. If your tests still pass, you have a gap.<span class="eg"><i></i><span>Nothing tests an order of exactly $100, where the discount starts.</span></span></dd></div>
+        <div><dt>Will it clash with someone else’s work?</dt><dd>It tries merging your change with your team’s other open pull requests before either one lands.<span class="eg"><i></i><span>Both pull requests are fine alone. Together, they break the build.</span></span></dd></div>
+        <div><dt>Did an AI cut a corner?</dt><dd>It looks for the shortcuts coding assistants take to make things look finished.<span class="eg"><i></i><span>This change switched off the test for the 50% coupon limit.</span></span></dd></div>
+        <div><dt>Is there a bug only a reader would spot?</dt><dd>An AI reviewer reads the change with the code around it and looks for mistakes in the logic.<span class="eg"><i></i><span>Removing an item that isn’t in the list deletes a different one.</span></span></dd></div>
+      </dl>
     </div>
   </section>
 
   <section>
     <div class="wrap">
       <div class="head">
-        <h2>Every comment says how sure it is</h2>
-        <p>A language model can never mark its own finding as proven. Only running the code can.</p>
+        <h2>Built to waste less of your time</h2>
+        <p>A reviewer that cries wolf gets ignored. Litmus has three rules to avoid that.</p>
       </div>
-      <dl>
-        <div><dt>Proven</dt><dd><b>Litmus ran it and saw it happen.</b> A gap in your tests, a new crash, or a clash with another open pull request.</dd></div>
-        <div><dt>Observed</dt><dd><b>Your code breaks its own pattern.</b> Five billing routes check the login. The new one doesn’t.</dd></div>
-        <div><dt>Inferred</dt><dd><b>A model suspects it.</b> A second pass tries to disprove it, and only what survives gets posted.</dd></div>
+      <ol>
+        <li><b>It argues with itself</b>Before the AI’s suspicions reach you, a second pass tries to prove them wrong.</li>
+        <li><b>It says how sure it is</b>Each comment is marked proven, observed or inferred. The AI can never call its own guess proven.</li>
+        <li><b>It keeps it short</b>You get five comments at most, with the strongest evidence first.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="research">
+    <div class="wrap">
+      <div class="head">
+        <h2>The ideas come from published research</h2>
+        <p>Researchers have spent decades finding bugs without guessing. Litmus brings four of their ideas to your pull requests.</p>
+      </div>
+      <dl class="papers">
+        <div><dt>Learning your habits</dt><dd><a href="https://www.sosp.org/2001/papers/yu-chen.pdf">Bugs as Deviant Behavior</a><br>Engler and others, Stanford, 2001</dd></div>
+        <div><dt>Testing your tests</dt><dd><a href="https://research.google/pubs/state-of-mutation-testing-at-google/">State of Mutation Testing at Google</a><br>Petrović and Ivanković, 2018</dd></div>
+        <div><dt>Catching clashes early</dt><dd><a href="https://homes.cs.washington.edu/~mernst/pubs/vc-conflicts-fse2011.pdf">Proactive Detection of Collaboration Conflicts</a><br>Brun, Holmes, Ernst and Notkin, 2011</dd></div>
+        <div><dt>Comparing old and new</dt><dd><a href="https://en.wikipedia.org/wiki/Differential_testing">Differential Testing for Software</a><br>McKeeman, 1998 (overview on Wikipedia)</dd></div>
       </dl>
+      <p class="fine">Litmus is an independent project and is not affiliated with these authors.</p>
     </div>
   </section>
 
@@ -163,39 +175,22 @@ footer span{margin-right:auto}
       <ol>
         <li><b>Install the app</b>Choose the repositories you want reviewed.</li>
         <li><b>Merge the setup PR</b>Litmus opens it for you. Nothing changes until you merge.</li>
-        <li><b>Open a pull request</b>The review runs in your own GitHub Actions.</li>
+        <li><b>Open a pull request</b>Litmus reviews it in your own GitHub Actions, using your own AI key.</li>
       </ol>
       <div class="acts">
         <!-- TODO: point at the GitHub App's install page once it exists. -->
         <a class="btn" href="https://github.com/VatsalP117/litmus">Install on GitHub</a>
-        <span>For TypeScript projects</span>
+        <span>Open source, for TypeScript</span>
       </div>
     </div>
   </section>
 </main>
 
 <footer><div class="wrap">
-  <span>Five comments at most, on any pull request.</span>
+  <span>Litmus. Code review that shows its proof.</span>
   <a href="https://github.com/VatsalP117/litmus">Source on GitHub</a>
   <a href="https://github.com/VatsalP117/litmus/blob/main/LICENSE">MIT licence</a>
 </div></footer>
 
-<script>
-{
-  const cap = document.getElementById("cap");
-  const cells = [...document.querySelectorAll(".cells button")];
-  const survived = cap.innerHTML;
-  const show = (cell) => {
-    for (const c of cells) c.setAttribute("aria-pressed", String(c === cell));
-    if (cell.classList.contains("live")) { cap.innerHTML = survived; return; }
-    const { line, change, count, test } = cell.dataset;
-    const what = document.createElement("b");
-    what.textContent = `Line ${line}: ${change}.`;
-    const by = count === "1" ? ` Caught by the test “${test}”.` : ` Caught by ${count} tests, including “${test}”.`;
-    cap.replaceChildren(what, by);
-  };
-  for (const c of cells) c.addEventListener("click", () => show(c));
-}
-</script>
 </body>
 </html>
